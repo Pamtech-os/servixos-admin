@@ -3,6 +3,7 @@ import AppSidebar from '@/components/AppSidebar';
 import AppHeader from '@/components/AppHeader';
 import { useAuth } from '@/contexts/AuthContext';
 import ModernSpinner from '@/components/ModernSpinner';
+import TwoFactorBanner from '@/components/security/TwoFactorBanner';
 
 const AppLayout = () => {
   const { isAuthenticated, mustChangePassword, isLoading } = useAuth();
@@ -24,6 +25,7 @@ const AppLayout = () => {
       <div className='md:ml-60'>
         <div className='pt-14 md:pt-0'>
           <AppHeader />
+          <TwoFactorBanner />
           <main>
             <div className='container mx-auto p-4 md:p-6 lg:p-8'>
               <Outlet />

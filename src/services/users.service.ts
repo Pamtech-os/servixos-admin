@@ -51,4 +51,7 @@ export const usersService = {
 
   resetPassword: (id: string) =>
     apiClient.post<void>(`/users/${id}/reset-password`, {}),
+
+  resetTwoFactor: (id: string) =>
+    apiClient.post<void>(`/users/${encodeURIComponent(id)}/2fa/reset`, {}),
 };

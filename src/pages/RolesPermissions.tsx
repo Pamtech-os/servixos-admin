@@ -1,6 +1,6 @@
 import { useState, type FC } from 'react';
 import { motion } from 'framer-motion';
-import { Shield, Users, Edit, Trash2, Plus, UserPlus, Lock, Loader2 } from 'lucide-react';
+import { Shield, Users, Edit, Trash2, Plus, UserPlus, Lock, Loader2, ShieldOff } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,7 +40,10 @@ import {
   useDeleteRole,
   useAssignRole,
   useInviteTeamMember,
+  useResetTeamMemberTwoFactor,
 } from '@/hooks/useRoles';
+import { useAuth } from '@/contexts/AuthContext';
+import { ConfirmDialog } from '@/components/shared';
 import type { ApiRole, TeamMember } from '@/types/roles';
 import { ALL_PERMISSIONS } from '@/types/roles';
 
@@ -65,6 +68,11 @@ const RolesPermissions: FC = () => {
   const deleteRole = useDeleteRole();
   const assignRole = useAssignRole();
   const inviteMember = useInviteTeamMember();
+  const resetMember2fa = useResetTeamMemberTwoFactor();
+  const { admin: currentAdmin } = useAuth();
+
+  // Reset 2FA confirm
+  const [reset2faTarget, setReset2faTarget] = useState<TeamMember | null>(null);
 
   // Create role dialog
   const [createOpen, setCreateOpen] = useState(false);
@@ -177,6 +185,21 @@ const RolesPermissions: FC = () => {
         toast.error('Only the super admin can invite new admins');
       } else {
         toast.error(err instanceof ApiError ? err.message : 'Invite failed');
+      }
+    }
+  };
+
+  const handleResetMember2fa = async () => {
+    if (!reset2faTarget) return;
+    try {
+      await resetMember2fa.mutateAsync(reset2faTarget.id);
+      toast.success(`Two-factor authentication reset for ${reset2faTarget.email}`);
+      setReset2faTarget(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.statusCode === 403) {
+        toast.error("Only the owner admin can reset another admin's 2FA");
+      } else {
+        toast.error(err instanceof ApiError ? err.message : 'Reset 2FA failed');
       }
     }
   };
@@ -334,14 +357,27 @@ const RolesPermissions: FC = () => {
                             </Badge>
                           </TableCell>
                           <TableCell className='text-right'>
-                            <Button
-                              variant='ghost'
-                              size='sm'
-                              onClick={() => { setAssignOpen(true); setAssignMemberId(m.id); setAssignRoleId(''); }}
-                              className='text-xs'
-                            >
-                              Change Role
-                            </Button>
+                            <div className='flex items-center justify-end gap-1'>
+                              {/* Self-reset is never allowed; non-owner admins get a 403 from the API. */}
+                              {m.id !== currentAdmin?.id && (
+                                <Button
+                                  variant='ghost'
+                                  size='sm'
+                                  onClick={() => setReset2faTarget(m)}
+                                  className='gap-1 text-xs'
+                                >
+                                  <ShieldOff size={14} /> Reset 2FA
+                                </Button>
+                              )}
+                              <Button
+                                variant='ghost'
+                                size='sm'
+                                onClick={() => { setAssignOpen(true); setAssignMemberId(m.id); setAssignRoleId(''); }}
+                                className='text-xs'
+                              >
+                                Change Role
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -443,6 +479,17 @@ const RolesPermissions: FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!reset2faTarget}
+        onOpenChange={(open) => !open && setReset2faTarget(null)}
+        title='Reset two-factor authentication'
+        description={`This turns off 2FA for ${reset2faTarget?.email ?? 'this admin'} and emails them. Only do this after confirming their identity outside the app.`}
+        confirmLabel='Reset 2FA'
+        icon={<ShieldOff className='h-5 w-5 text-destructive' />}
+        onConfirm={() => void handleResetMember2fa()}
+        loading={resetMember2fa.isPending}
+      />
 
       {/* Delete Confirm Dialog */}
       <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>

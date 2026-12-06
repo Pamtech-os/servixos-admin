@@ -13,6 +13,7 @@ import {
   UserRound,
   LineChart,
   Settings2,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -63,6 +64,7 @@ export const navEntries: NavEntry[] = [
     items: [
       { label: 'Roles & Permissions', href: '/roles',   icon: Shield },
       { label: 'Support',             href: '/support', icon: LifeBuoy },
+      { label: 'Security',            href: '/security', icon: ShieldCheck },
     ],
   },
 ];

@@ -40,4 +40,8 @@ export const rolesService = {
     email: string;
     roleId?: string;
   }) => apiClient.post<void>('/roles/team/invite', payload),
+
+  // Owner (default) admin only; never for their own account.
+  resetTeamMemberTwoFactor: (adminId: string) =>
+    apiClient.post<void>(`/roles/team/${encodeURIComponent(adminId)}/2fa/reset`, {}),
 };

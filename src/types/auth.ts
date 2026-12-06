@@ -12,13 +12,54 @@ export interface LoginSuccessData {
   admin: Admin;
 }
 
+/** Invited admins without 2FA: emailed OTP step. */
 export interface LoginOtpData {
   requiresOtp: true;
   otpToken: string;
 }
 
-export type LoginResult = LoginSuccessData | LoginOtpData;
+export type TwoFactorMethod = 'totp' | 'recovery_code';
+
+/** Accounts with 2FA on: authenticator-app step. No cookies are set yet. */
+export interface LoginTwoFactorData {
+  twoFactorRequired: true;
+  challengeToken: string;
+  /** Seconds until the challenge expires. */
+  expiresIn: number;
+  methods: TwoFactorMethod[];
+}
+
+export type LoginResult = LoginSuccessData | LoginOtpData | LoginTwoFactorData;
+
+// Must be checked before isOtpRequired (see 2FA integration guide).
+export function isTwoFactorRequired(r: LoginResult): r is LoginTwoFactorData {
+  return 'twoFactorRequired' in r && r.twoFactorRequired === true;
+}
 
 export function isOtpRequired(r: LoginResult): r is LoginOtpData {
   return 'requiresOtp' in r && r.requiresOtp === true;
+}
+
+export function isLoginSuccess(r: LoginResult): r is LoginSuccessData {
+  return !isTwoFactorRequired(r) && !isOtpRequired(r);
+}
+
+// ── 2FA settings ────────────────────────────────────────────────────────────
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  enabledAt: string | null;
+  recoveryCodesRemaining: number;
+}
+
+export interface TwoFactorSetup {
+  manualEntryKey: string;
+  otpauthUrl: string;
+  qrCodeDataUrl: string;
+  /** Seconds the pending setup stays valid. */
+  expiresIn: number;
+}
+
+export interface RecoveryCodesResult {
+  recoveryCodes: string[];
 }
