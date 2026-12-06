@@ -19,6 +19,7 @@ import Waitlist from '@/pages/Waitlist';
 import AiConsumption from '@/pages/AiConsumption';
 import RolesPermissions from '@/pages/RolesPermissions';
 import Support from '@/pages/Support';
+import Security from '@/pages/Security';
 import NotFound from '@/pages/NotFound';
 
 const queryClient = new QueryClient({
@@ -49,6 +50,7 @@ const App: FC = () => (
               <Route path='/ai-consumption' element={<AiConsumption />} />
               <Route path='/roles' element={<RolesPermissions />} />
               <Route path='/support' element={<Support />} />
+              <Route path='/security' element={<Security />} />
             </Route>
             <Route path='/' element={<Navigate to='/login' replace />} />
             <Route path='*' element={<NotFound />} />

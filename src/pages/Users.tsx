@@ -1,6 +1,6 @@
 import { useState, useEffect, type FC } from 'react';
 import { motion } from 'framer-motion';
-import { Eye, Ban, Mail, CheckCircle2, KeyRound, UserPlus, Users as UsersIcon } from 'lucide-react';
+import { Eye, Ban, Mail, CheckCircle2, KeyRound, UserPlus, Users as UsersIcon, ShieldOff } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { useSelection } from '@/hooks/useSelection';
 import {
   useUsers, useToggleSuspendUser, useBulkToggleSuspendUsers,
-  useResetUserPassword, useSendUserEmail,
+  useResetUserPassword, useSendUserEmail, useResetUserTwoFactor,
 } from '@/hooks/useUsers';
 import {
   PageHeader, StatsGrid, DataTablePagination, SearchFilterBar,
@@ -71,6 +71,8 @@ const Users: FC = () => {
   const [confirmAction, setConfirmAction] = useState<'suspend' | 'reactivate'>('suspend');
   const [confirmLoading, setConfirmLoading] = useState(false);
 
+  const [reset2faUser, setReset2faUser] = useState<ApiUser | null>(null);
+
   const [emailOpen, setEmailOpen] = useState(false);
   const [emailTargets, setEmailTargets] = useState<{ id: string; name: string }[]>([]);
 
@@ -84,6 +86,7 @@ const Users: FC = () => {
   const bulkToggleSuspend = useBulkToggleSuspendUsers();
   const resetPassword = useResetUserPassword();
   const sendEmail = useSendUserEmail();
+  const resetTwoFactor = useResetUserTwoFactor();
 
   const users = data?.users ?? [];
   const meta = data?.meta;
@@ -140,6 +143,17 @@ const Users: FC = () => {
       toast.success(`Password reset email sent to ${user.email}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Reset failed');
+    }
+  };
+
+  const handleResetTwoFactor = async () => {
+    if (!reset2faUser) return;
+    try {
+      await resetTwoFactor.mutateAsync(reset2faUser.id);
+      toast.success(`Two-factor authentication reset for ${reset2faUser.email}`);
+      setReset2faUser(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Reset 2FA failed');
     }
   };
 
@@ -389,6 +403,13 @@ const Users: FC = () => {
               {resetPassword.isPending ? <ModernSpinner size='sm' /> : <KeyRound className='h-3.5 w-3.5' />}
               Reset Password
             </Button>
+            <Button
+              variant='outline' size='sm'
+              onClick={() => detailUser && setReset2faUser(detailUser)}
+              className='gap-1'
+            >
+              <ShieldOff className='h-3.5 w-3.5' /> Reset 2FA
+            </Button>
             <Button variant='outline' size='sm' onClick={() => detailUser && openEmailDialog([detailUser])} className='gap-1'>
               <Mail className='h-3.5 w-3.5' /> Send Email
             </Button>
@@ -417,6 +438,17 @@ const Users: FC = () => {
         variant={confirmAction === 'suspend' ? 'destructive' : 'default'}
         onConfirm={() => void executeStatusChange()}
         loading={confirmLoading}
+      />
+
+      <ConfirmDialog
+        open={!!reset2faUser}
+        onOpenChange={(open) => !open && setReset2faUser(null)}
+        title='Reset two-factor authentication'
+        description={`This turns off 2FA for ${reset2faUser?.email ?? 'this user'} so they can sign in with their password only, and emails them. Only do this after confirming their identity outside the app.`}
+        confirmLabel='Reset 2FA'
+        icon={<ShieldOff className='h-5 w-5 text-destructive' />}
+        onConfirm={() => void handleResetTwoFactor()}
+        loading={resetTwoFactor.isPending}
       />
 
       <EmailDialog

@@ -9,10 +9,11 @@ import {
   type FC,
   type PropsWithChildren,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { restoreSession } from '@/lib/api-client';
 import { storage } from '@/lib/storage';
 import { authService } from '@/services/auth.service';
-import { isOtpRequired, type Admin, type LoginResult, type LoginSuccessData } from '@/types/auth';
+import { isLoginSuccess, type Admin, type LoginResult, type LoginSuccessData } from '@/types/auth';
 
 interface AuthState {
   admin: Admin | null;
@@ -24,6 +25,7 @@ interface AuthState {
 interface AuthContextValue extends AuthState {
   loginWithCredentials: (email: string, password: string) => Promise<LoginResult>;
   loginWithOtp: (otpToken: string, otp: string) => Promise<void>;
+  loginWithTwoFactor: (challengeToken: string, code: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -47,6 +49,7 @@ const AuthProvider: FC<PropsWithChildren> = ({ children }) => {
     isAuthenticated: false,
     isLoading: true,
   });
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     let cancelled = false;
@@ -81,7 +84,8 @@ const AuthProvider: FC<PropsWithChildren> = ({ children }) => {
 
   const loginWithCredentials = useCallback(async (email: string, password: string): Promise<LoginResult> => {
     const result = await authService.login(email, password);
-    if (!isOtpRequired(result)) {
+    // A 2FA challenge or emailed-OTP step sets no cookies, so only a full payload becomes a session.
+    if (isLoginSuccess(result)) {
       applySession(result, setState);
     }
     return result;
@@ -89,6 +93,11 @@ const AuthProvider: FC<PropsWithChildren> = ({ children }) => {
 
   const loginWithOtp = useCallback(async (otpToken: string, otp: string) => {
     const data = await authService.verifyOtp(otpToken, otp);
+    applySession(data, setState);
+  }, []);
+
+  const loginWithTwoFactor = useCallback(async (challengeToken: string, code: string) => {
+    const data = await authService.verifyTwoFactor(challengeToken, code);
     applySession(data, setState);
   }, []);
 
@@ -100,12 +109,14 @@ const AuthProvider: FC<PropsWithChildren> = ({ children }) => {
   const logout = useCallback(async () => {
     try { await authService.logout(); } catch { /* best-effort */ }
     storage.clear();
+    // Drop every cached query (incl. 2FA status) so nothing leaks to the next admin on this browser.
+    queryClient.clear();
     setState({ admin: null, mustChangePassword: false, isAuthenticated: false, isLoading: false });
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, loginWithCredentials, loginWithOtp, changePassword, logout }),
-    [state, loginWithCredentials, loginWithOtp, changePassword, logout],
+    () => ({ ...state, loginWithCredentials, loginWithOtp, loginWithTwoFactor, changePassword, logout }),
+    [state, loginWithCredentials, loginWithOtp, loginWithTwoFactor, changePassword, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,19 +1,25 @@
-import { useState, useRef, type FC, type FormEvent } from 'react';
+import { useState, useRef, useEffect, useCallback, type FC, type FormEvent } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, LogIn, Sparkles, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, LogIn, Sparkles, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
-import { isOtpRequired } from '@/types/auth';
+import { isOtpRequired, isTwoFactorRequired } from '@/types/auth';
+import { classifyTwoFactorError, codeFormatError, isValidCode, type CodeMode } from '@/lib/two-factor';
+import TwoFactorCodeInput from '@/components/security/TwoFactorCodeInput';
 import { ApiError } from '@/lib/api-client';
 import servixLogo from '@/assets/servix-logo.png';
 import ThemeToggle from '@/components/ThemeToggle';
 import ModernSpinner from '@/components/ModernSpinner';
 import { toast } from '@/lib/toast';
 
-type Step = 'credentials' | 'otp';
+type Step = 'credentials' | 'otp' | 'two-factor';
+
+const DEFAULT_CHALLENGE_TTL_S = 300;
+const RATE_LIMIT_COOLDOWN_MS = 60_000;
+const CHALLENGE_EXPIRED_MESSAGE = 'Your sign-in attempt expired. Please sign in again.';
 
 const BLOBS = [...Array(5)].map((_, i) => i);
 const SPARKS = [...Array(12)].map((_, i) => i);
@@ -28,8 +34,48 @@ const Login: FC = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const { loginWithCredentials, loginWithOtp } = useAuth();
+  const { loginWithCredentials, loginWithOtp, loginWithTwoFactor } = useAuth();
   const otpRef = useRef<HTMLInputElement>(null);
+
+  // ── 2FA challenge state ──
+  // The challenge token lives in a ref (memory only, never storage) and is dropped on
+  // success, expiry, going back, or unmount.
+  const challengeTokenRef = useRef<string | null>(null);
+  const [challengeTtl, setChallengeTtl] = useState(DEFAULT_CHALLENGE_TTL_S);
+  const [tfCode, setTfCode] = useState('');
+  const [tfMode, setTfMode] = useState<CodeMode>('totp');
+  const [tfError, setTfError] = useState<string>();
+  // 'lockout' = server's 15-minute lock (stays disabled); 'rate-limited' = generic 429 (re-enables after a minute).
+  const [tfLocked, setTfLocked] = useState<'lockout' | 'rate-limited' | null>(null);
+  const tfInputRef = useRef<HTMLInputElement>(null);
+
+  const focusTfInput = () => setTimeout(() => tfInputRef.current?.focus(), 50);
+
+  const backToCredentials = useCallback((message?: string) => {
+    challengeTokenRef.current = null;
+    setTfCode('');
+    setTfMode('totp');
+    setTfError(undefined);
+    setTfLocked(null);
+    setStep('credentials');
+    setErrors(message ? { form: message } : {});
+  }, []);
+
+  // The challenge is only valid for `expiresIn` seconds; send the user back once it lapses.
+  useEffect(() => {
+    if (step !== 'two-factor') return;
+    const timer = setTimeout(() => backToCredentials(CHALLENGE_EXPIRED_MESSAGE), challengeTtl * 1000);
+    return () => clearTimeout(timer);
+  }, [step, challengeTtl, backToCredentials]);
+
+  // Generic rate limit (not the 15-minute lockout): re-enable after a minute.
+  useEffect(() => {
+    if (tfLocked !== 'rate-limited') return;
+    const timer = setTimeout(() => { setTfLocked(null); focusTfInput(); }, RATE_LIMIT_COOLDOWN_MS);
+    return () => clearTimeout(timer);
+  }, [tfLocked]);
+
+  useEffect(() => () => { challengeTokenRef.current = null; }, []);
 
   const validateCredentials = () => {
     const errs: Record<string, string> = {};
@@ -55,7 +101,18 @@ const Login: FC = () => {
     setLoading(true);
     try {
       const result = await loginWithCredentials(email, password);
-      if (isOtpRequired(result)) {
+      // Order matters: an admin with 2FA on gets the app-code step, not the emailed OTP.
+      if (isTwoFactorRequired(result)) {
+        challengeTokenRef.current = result.challengeToken;
+        setChallengeTtl(result.expiresIn > 0 ? result.expiresIn : DEFAULT_CHALLENGE_TTL_S);
+        setTfCode('');
+        setTfMode('totp');
+        setTfError(undefined);
+        setTfLocked(null);
+        setErrors({});
+        setStep('two-factor');
+        focusTfInput();
+      } else if (isOtpRequired(result)) {
         setOtpToken(result.otpToken);
         setStep('otp');
         setTimeout(() => otpRef.current?.focus(), 100);
@@ -83,6 +140,52 @@ const Login: FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleTwoFactorSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (loading || tfLocked) return;
+    const token = challengeTokenRef.current;
+    if (!token) { backToCredentials(CHALLENGE_EXPIRED_MESSAGE); return; }
+    if (!isValidCode(tfCode, tfMode)) { setTfError(codeFormatError(tfMode)); return; }
+
+    setLoading(true);
+    setTfError(undefined);
+    try {
+      await loginWithTwoFactor(token, tfCode);
+      challengeTokenRef.current = null; // single-use
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      const { kind, message } = classifyTwoFactorError(err, 'Verification failed. Please try again.');
+      switch (kind) {
+        case 'challenge-expired':
+          backToCredentials(message);
+          return;
+        case 'locked':
+          setTfCode('');
+          setTfLocked('lockout');
+          setTfError(message);
+          return;
+        case 'rate-limited':
+          setTfLocked('rate-limited');
+          setTfError(message);
+          return;
+        default:
+          // Wrong code (or bad format): clear, stay, retry with the same challenge.
+          setTfCode('');
+          setTfError(message);
+          focusTfInput();
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTfModeChange = (mode: CodeMode) => {
+    setTfMode(mode);
+    setTfCode('');
+    setTfError(undefined);
+    focusTfInput();
   };
 
   const handleResendOtp = () => {
@@ -151,7 +254,11 @@ const Login: FC = () => {
             </div>
             <h1 className='font-display text-2xl font-bold'>Servix OS</h1>
             <p className='text-sm text-muted-foreground'>
-              {step === 'credentials' ? 'Admin sign in' : 'Enter verification code'}
+              {step === 'credentials'
+                ? 'Admin sign in'
+                : step === 'two-factor'
+                  ? 'Two-factor authentication'
+                  : 'Enter verification code'}
             </p>
           </motion.div>
 
@@ -222,6 +329,76 @@ const Login: FC = () => {
                   )}
                 </Button>
               </motion.div>
+            </form>
+          ) : step === 'two-factor' ? (
+            <form onSubmit={handleTwoFactorSubmit} className='space-y-5' noValidate>
+              <div className='rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground'>
+                {tfMode === 'totp'
+                  ? 'Your account has two-factor authentication on. Open your authenticator app and enter the 6-digit code shown for Servix OS.'
+                  : 'Enter one of the recovery codes you saved when you turned on two-factor authentication. Each code works once.'}
+              </div>
+
+              <TwoFactorCodeInput
+                ref={tfInputRef}
+                value={tfCode}
+                onChange={(v) => { setTfCode(v); if (tfError && !tfLocked) setTfError(undefined); }}
+                mode={tfMode}
+                onModeChange={handleTfModeChange}
+                error={tfError}
+                disabled={loading || !!tfLocked}
+                size='lg'
+              />
+
+              <details className='rounded-lg border px-3 py-2 text-sm'>
+                <summary className='cursor-pointer font-medium text-muted-foreground hover:text-foreground'>
+                  Need help finding your code?
+                </summary>
+                <ul className='mt-2 space-y-2 text-xs text-muted-foreground'>
+                  <li>
+                    <strong className='text-foreground'>Where is it?</strong> Open the authenticator app you used when you
+                    turned on 2FA (e.g. Google Authenticator, Microsoft Authenticator, Authy) and look for the{' '}
+                    <strong className='text-foreground'>Servix OS</strong> entry.
+                  </li>
+                  <li>
+                    <strong className='text-foreground'>Code not accepted?</strong> Codes change every 30 seconds and each
+                    one works once. Wait for a fresh code and make sure your phone&apos;s time is set automatically.
+                  </li>
+                  <li>
+                    <strong className='text-foreground'>Lost your phone?</strong> Choose <em>Use a recovery code</em> above
+                    and enter one of the backup codes you saved during setup.
+                  </li>
+                  <li>
+                    <strong className='text-foreground'>Lost both?</strong> Ask your owner admin to reset two-factor
+                    authentication on your account, then sign in with just your password.
+                  </li>
+                </ul>
+              </details>
+
+              <motion.div whileTap={{ scale: 0.97 }}>
+                <Button
+                  type='submit'
+                  className='gradient-bg w-full text-primary-foreground'
+                  size='lg'
+                  disabled={loading || !!tfLocked}
+                >
+                  {loading ? (
+                    <ModernSpinner size='md' color='primary-foreground' />
+                  ) : (
+                    <>
+                      <ShieldCheck size={18} /> Verify
+                    </>
+                  )}
+                </Button>
+              </motion.div>
+
+              <button
+                type='button'
+                onClick={() => backToCredentials()}
+                disabled={loading}
+                className='flex w-full items-center justify-center gap-1 text-center text-sm text-muted-foreground hover:text-foreground'
+              >
+                <ArrowLeft size={14} /> Back to sign in
+              </button>
             </form>
           ) : (
             <form onSubmit={handleOtpSubmit} className='space-y-5'>

@@ -30,6 +30,9 @@ export const useBulkToggleSuspendUsers = () => {
 export const useResetUserPassword = () =>
   useMutation({ mutationFn: (id: string) => usersService.resetPassword(id) });
 
+export const useResetUserTwoFactor = () =>
+  useMutation({ mutationFn: (id: string) => usersService.resetTwoFactor(id) });
+
 export const useSendUserEmail = () =>
   useMutation({
     mutationFn: async ({ ids, subject, message }: { ids: string[]; subject: string; message: string }) => {

@@ -60,3 +60,7 @@ export function useInviteTeamMember() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['roles-team'] }),
   });
 }
+
+export function useResetTeamMemberTwoFactor() {
+  return useMutation({ mutationFn: rolesService.resetTeamMemberTwoFactor });
+}
