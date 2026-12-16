@@ -29,7 +29,9 @@ const ChangePassword: FC = () => {
     const errs: Record<string, string> = {};
     if (!current) errs.current = 'Current password is required';
     if (!next) errs.next = 'New password is required';
-    else if (next.length < 8) errs.next = 'Must be at least 8 characters';
+    else if (next.length < 10) errs.next = 'Must be at least 10 characters';
+    else if (!/[A-Z]/.test(next)) errs.next = 'Must include an uppercase letter';
+    else if (!/\d/.test(next)) errs.next = 'Must include a number';
     if (next !== confirm) errs.confirm = 'Passwords do not match';
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -134,7 +136,7 @@ const ChangePassword: FC = () => {
                 <Input
                   id='next'
                   type={showNext ? 'text' : 'password'}
-                  placeholder='Min. 8 characters'
+                  placeholder='Min. 10 characters'
                   value={next}
                   onChange={(e) => setNext(e.target.value)}
                   className={errors.next ? 'border-destructive pr-10' : 'pr-10'}
