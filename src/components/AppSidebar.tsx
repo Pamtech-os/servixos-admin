@@ -7,9 +7,11 @@ import {
   navEntries,
   isNavGroup,
   isNavItemActive,
+  type NavBadgeKey,
   type NavGroup,
   type NavItem,
 } from '@/config/navigation';
+import { usePendingSupportCount } from '@/hooks/useSupport';
 import servixLogo from '@/assets/servix-logo.png';
 
 const SidebarLogo = memo(() => (
@@ -20,14 +22,30 @@ const SidebarLogo = memo(() => (
 ));
 SidebarLogo.displayName = 'SidebarLogo';
 
+type BadgeCounts = Partial<Record<NavBadgeKey, number>>;
+
+const BADGE_LABELS: Record<NavBadgeKey, string> = {
+  supportPending: 'pending support tickets',
+};
+
+const CountBadge: FC<{ count: number; label: string }> = ({ count, label }) => (
+  <span
+    aria-label={`${count} ${label}`}
+    className='ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-none text-white'
+  >
+    {count > 99 ? '99+' : count}
+  </span>
+);
+
 interface NavLinkItemProps {
   item: NavItem;
   active: boolean;
   nested?: boolean;
+  badgeCount?: number;
   onNavigate: () => void;
 }
 
-const NavLinkItem: FC<NavLinkItemProps> = ({ item, active, nested, onNavigate }) => (
+const NavLinkItem: FC<NavLinkItemProps> = ({ item, active, nested, badgeCount, onNavigate }) => (
   <Link
     to={item.href}
     onClick={onNavigate}
@@ -42,6 +60,9 @@ const NavLinkItem: FC<NavLinkItemProps> = ({ item, active, nested, onNavigate })
   >
     <item.icon size={nested ? 16 : 18} />
     {item.label}
+    {item.badge && badgeCount ? (
+      <CountBadge count={badgeCount} label={BADGE_LABELS[item.badge]} />
+    ) : null}
   </Link>
 );
 
@@ -49,12 +70,25 @@ interface NavGroupMenuProps {
   group: NavGroup;
   pathname: string;
   open: boolean;
+  badgeCounts: BadgeCounts;
   onToggle: () => void;
   onNavigate: () => void;
 }
 
-const NavGroupMenu: FC<NavGroupMenuProps> = ({ group, pathname, open, onToggle, onNavigate }) => {
+const NavGroupMenu: FC<NavGroupMenuProps> = ({
+  group,
+  pathname,
+  open,
+  badgeCounts,
+  onToggle,
+  onNavigate,
+}) => {
   const containsActive = group.items.some((item) => isNavItemActive(item, pathname));
+  // A collapsed group carries its items' counts so a new ticket is still visible.
+  const groupCount = group.items.reduce(
+    (sum, item) => sum + (item.badge ? (badgeCounts[item.badge] ?? 0) : 0),
+    0
+  );
   const panelId = `nav-group-${group.label.toLowerCase().replace(/\s+/g, '-')}`;
 
   return (
@@ -70,6 +104,9 @@ const NavGroupMenu: FC<NavGroupMenuProps> = ({ group, pathname, open, onToggle, 
       >
         <group.icon size={18} />
         <span className='flex-1 text-left'>{group.label}</span>
+        {!open && groupCount > 0 && (
+          <CountBadge count={groupCount} label={`pending items in ${group.label}`} />
+        )}
         <ChevronDown
           size={16}
           className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
@@ -92,6 +129,7 @@ const NavGroupMenu: FC<NavGroupMenuProps> = ({ group, pathname, open, onToggle, 
                   item={item}
                   active={isNavItemActive(item, pathname)}
                   nested
+                  badgeCount={item.badge ? badgeCounts[item.badge] : undefined}
                   onNavigate={onNavigate}
                 />
               ))}
@@ -108,6 +146,8 @@ const AppSidebar = () => {
   const navigate = useNavigate();
   const { logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { data: supportPending } = usePendingSupportCount();
+  const badgeCounts: BadgeCounts = { supportPending };
   // Explicit open/closed choices; groups without one default to open when they hold the active route
   const [groupToggles, setGroupToggles] = useState<Record<string, boolean>>({});
   const [dark, setDark] = useState(
@@ -157,6 +197,7 @@ const AppSidebar = () => {
               group={entry}
               pathname={location.pathname}
               open={isGroupOpen(entry)}
+              badgeCounts={badgeCounts}
               onToggle={() => toggleGroup(entry)}
               onNavigate={closeMobile}
             />
@@ -165,6 +206,7 @@ const AppSidebar = () => {
               key={entry.href}
               item={entry}
               active={isNavItemActive(entry, location.pathname)}
+              badgeCount={entry.badge ? badgeCounts[entry.badge] : undefined}
               onNavigate={closeMobile}
             />
           )

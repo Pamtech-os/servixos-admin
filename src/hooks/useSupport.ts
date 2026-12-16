@@ -10,6 +10,20 @@ export function useSupport(params: SupportQueryParams) {
   });
 }
 
+// Under the 'support' prefix, so every ticket mutation below refreshes the badge too.
+export const PENDING_SUPPORT_COUNT_KEY = ['support', 'pending-count'] as const;
+const PENDING_SUPPORT_POLL_MS = 30_000;
+
+/** Pending (open + in-progress) ticket count, polled so new submissions show up without a reload. */
+export function usePendingSupportCount() {
+  return useQuery({
+    queryKey: PENDING_SUPPORT_COUNT_KEY,
+    queryFn: supportService.pendingCount,
+    refetchInterval: PENDING_SUPPORT_POLL_MS,
+    refetchOnWindowFocus: true,
+  });
+}
+
 export function useSupportTicket(id: string | null) {
   return useQuery({
     queryKey: ['support-ticket', id],

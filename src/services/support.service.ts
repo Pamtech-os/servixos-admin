@@ -38,4 +38,10 @@ export const supportService = {
   resolve: (id: string) => apiClient.patch<Ticket>(`/support/${id}/resolve`, {}),
 
   close: (id: string) => apiClient.patch<Ticket>(`/support/${id}/close`, {}),
+
+  /** Open + in-progress tickets across all businesses, for the sidebar badge. */
+  pendingCount: async (): Promise<number> => {
+    const data = await apiClient.get<{ pendingCount: number }>('/support/pending-count');
+    return data.pendingCount;
+  },
 };
