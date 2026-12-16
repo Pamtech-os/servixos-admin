@@ -4,7 +4,7 @@ import { Users, Rocket, Lightbulb, Briefcase, Compass, Download, Loader2, X, Hou
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DateInputPicker } from '@/components/ui/date-picker';
 import {
   Select,
   SelectContent,
@@ -140,21 +140,21 @@ const Waitlist: FC = () => {
                 ))}
               </SelectContent>
             </Select>
-            <Input
-              type='date'
+            <DateInputPicker
               aria-label='Joined from'
+              placeholder='Joined from'
               value={filters.dateFrom}
               max={filters.dateTo || undefined}
-              onChange={(e) => updateFilter('dateFrom', e.target.value)}
-              className='w-40'
+              onChange={(v) => updateFilter('dateFrom', v)}
+              className='w-44'
             />
-            <Input
-              type='date'
+            <DateInputPicker
               aria-label='Joined to'
+              placeholder='Joined to'
               value={filters.dateTo}
               min={filters.dateFrom || undefined}
-              onChange={(e) => updateFilter('dateTo', e.target.value)}
-              className='w-40'
+              onChange={(v) => updateFilter('dateTo', v)}
+              className='w-44'
             />
             {hasFilters && (
               <Button variant='ghost' onClick={resetFilters} className='gap-1'>
