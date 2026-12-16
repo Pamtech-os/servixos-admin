@@ -17,10 +17,14 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+/** Live counts the sidebar can show beside a menu item. */
+export type NavBadgeKey = 'supportPending';
+
 export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
+  badge?: NavBadgeKey;
 }
 
 export interface NavGroup {
@@ -63,7 +67,7 @@ export const navEntries: NavEntry[] = [
     icon: Settings2,
     items: [
       { label: 'Roles & Permissions', href: '/roles',   icon: Shield },
-      { label: 'Support',             href: '/support', icon: LifeBuoy },
+      { label: 'Support',             href: '/support', icon: LifeBuoy, badge: 'supportPending' },
       { label: 'Security',            href: '/security', icon: ShieldCheck },
     ],
   },
