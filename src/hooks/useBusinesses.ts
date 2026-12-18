@@ -10,6 +10,14 @@ export const useBusinesses = (params: BusinessesQueryParams) =>
     placeholderData: keepPreviousData,
   });
 
+export const useBusiness = (id: string | null) =>
+  useQuery({
+    queryKey: ['businesses', 'detail', id],
+    queryFn: () => businessesService.get(id!),
+    enabled: !!id,
+    staleTime: 30_000,
+  });
+
 export const useToggleSuspendBusiness = () => {
   const qc = useQueryClient();
   return useMutation({

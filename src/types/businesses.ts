@@ -18,6 +18,8 @@ export interface ApiBusiness {
   categoryName?: string;
   description?: string;
   timezone?: string;
+  /** Every business has one; older records get theirs when the owner first opens Referrals. */
+  referralCode?: string;
   ownerFirstName: string;
   ownerLastName: string;
   ownerEmail: string;

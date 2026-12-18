@@ -14,6 +14,7 @@ import {
   LineChart,
   Settings2,
   ShieldCheck,
+  Gift,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -49,6 +50,7 @@ export const navEntries: NavEntry[] = [
       { label: 'Users',         href: '/users',         icon: Users },
       { label: 'Businesses',    href: '/businesses',    icon: Building2 },
       { label: 'Subscriptions', href: '/subscriptions', icon: CreditCard },
+      { label: 'Referrals',     href: '/referrals',     icon: Gift },
       { label: 'Waitlist',      href: '/waitlist',      icon: Hourglass },
     ],
   },
