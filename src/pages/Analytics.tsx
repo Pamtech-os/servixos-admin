@@ -1,64 +1,487 @@
-import type { FC } from 'react';
+import type { FC, ReactNode } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Globe, Zap, Clock, CheckCircle, Monitor, Database, Cpu, Wifi } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import {
-  AreaChart,
+  AlertTriangle,
+  CheckCircle,
+  Clock,
+  Cpu,
+  Database,
+  Globe,
+  HelpCircle,
+  Monitor,
+  Server,
+  Wifi,
+  XCircle,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
+import {
   Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
 } from 'recharts';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import ModernSpinner from '@/components/ModernSpinner';
+import { formatRelativeTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import {
+  usePlatformFeatures,
+  usePlatformHealth,
+  usePlatformSummary,
+  usePlatformTraffic,
+} from '@/hooks/usePlatformAnalytics';
+import type {
+  HealthComponent,
+  HealthComponentKey,
+  HealthIncident,
+  HealthStatus,
+  MetricsRange,
+} from '@/types/platform-analytics';
 
-const statCards = [
-  { label: 'Websites Published', value: '1,247', icon: Globe },
-  { label: 'AI Queries (24h)', value: '4,512', icon: Zap },
-  { label: 'Avg Response Time', value: '142ms', icon: Clock },
-  { label: 'Uptime (30d)', value: '99.97%', icon: CheckCircle },
+const RANGE_OPTIONS: { value: MetricsRange; label: string }[] = [
+  { value: '24h', label: 'Last 24 hours' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
 ];
 
-const systemHealth = [
-  { name: 'API Gateway', icon: Monitor, status: 'operational', uptime: '99.98%' },
-  { name: 'Database', icon: Database, status: 'operational', uptime: '99.99%' },
-  { name: 'AI Engine', icon: Cpu, status: 'operational', uptime: '99.95%' },
-  { name: 'CDN / Website Hosting', icon: Wifi, status: 'operational', uptime: '99.99%' },
-];
+const COMPONENT_ICONS: Record<HealthComponentKey, LucideIcon> = {
+  api: Monitor,
+  database: Database,
+  cache: Server,
+  ai: Cpu,
+  hosting: Wifi,
+};
 
-const trafficData = [
-  { time: '6am', requests: 120 },
-  { time: '7am', requests: 180 },
-  { time: '8am', requests: 340 },
-  { time: '9am', requests: 520 },
-  { time: '10am', requests: 610 },
-  { time: '11am', requests: 680 },
-  { time: '12pm', requests: 720 },
-  { time: '1pm', requests: 650 },
-  { time: '2pm', requests: 580 },
-  { time: '3pm', requests: 490 },
-  { time: '4pm', requests: 410 },
-  { time: '5pm', requests: 320 },
-  { time: '6pm', requests: 250 },
-  { time: '7pm', requests: 180 },
-  { time: '8pm', requests: 110 },
-];
+const STATUS_STYLES: Record<HealthStatus, { icon: LucideIcon; text: string }> = {
+  operational: { icon: CheckCircle, text: 'text-green-600 dark:text-green-400' },
+  degraded: { icon: AlertTriangle, text: 'text-amber-600 dark:text-amber-400' },
+  down: { icon: XCircle, text: 'text-red-600 dark:text-red-400' },
+  unknown: { icon: HelpCircle, text: 'text-muted-foreground' },
+};
 
-const featureAdoption = [
-  { name: 'AI Advisor', uses: 4512, max: 4512 },
-  { name: 'Website Builder', uses: 2340, max: 4512 },
-  { name: 'Invoicing', uses: 1890, max: 4512 },
-  { name: 'Job Scheduling', uses: 1560, max: 4512 },
-  { name: 'CRM', uses: 1230, max: 4512 },
-  { name: 'Payments', uses: 980, max: 4512 },
-];
+const OVERALL_TEXT: Record<HealthStatus, string> = {
+  operational: 'All systems operational',
+  degraded: 'Some systems are degraded',
+  down: 'Some systems are down',
+  unknown: 'Status unknown',
+};
+
+const DASH = '—';
+
+const formatNumber = (n: number) => n.toLocaleString('en-US');
+
+const formatPercent = (value: number | null, digits = 2) =>
+  value === null ? DASH : `${value.toFixed(digits)}%`;
+
+const formatMs = (ms: number | null) => {
+  if (ms === null) return DASH;
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
+};
+
+const formatDuration = (minutes: number) => {
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
+};
+
+const formatShortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+const formatBucket = (iso: string, granularity: 'hour' | 'day') =>
+  granularity === 'hour'
+    ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric' }).toLowerCase().replace(' ', '')
+    : formatShortDate(iso);
+
+const changeText = (current: number, previous: number) => {
+  if (previous === 0) return current > 0 ? 'New in the last 24h' : 'No AI calls yet';
+  const change = ((current - previous) / previous) * 100;
+  return `${change > 0 ? '+' : ''}${change.toFixed(0)}% vs previous 24h`;
+};
 
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
   visible: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.05, duration: 0.4 } }),
 };
 
+const Loading: FC<{ className?: string }> = ({ className }) => (
+  <div className={cn('flex items-center justify-center', className)}>
+    <ModernSpinner size='sm' color='primary' />
+  </div>
+);
+
+const LoadError: FC<{ className?: string }> = ({ className }) => (
+  <div className={cn('flex items-center justify-center text-sm text-muted-foreground', className)}>
+    Could not load this data. It will retry shortly.
+  </div>
+);
+
+const RangeSelect: FC<{ value: MetricsRange; onChange: (r: MetricsRange) => void }> = ({
+  value,
+  onChange,
+}) => (
+  <Select value={value} onValueChange={(v) => onChange(v as MetricsRange)}>
+    <SelectTrigger className='w-36 h-8 text-xs'>
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      {RANGE_OPTIONS.map((o) => (
+        <SelectItem key={o.value} value={o.value}>
+          {o.label}
+        </SelectItem>
+      ))}
+    </SelectContent>
+  </Select>
+);
+
+interface StatCardProps {
+  index: number;
+  label: string;
+  icon: LucideIcon;
+  value: ReactNode;
+  hint: ReactNode;
+  loading: boolean;
+}
+
+const StatCard: FC<StatCardProps> = ({ index, label, icon: Icon, value, hint, loading }) => (
+  <motion.div custom={index} initial='hidden' animate='visible' variants={fadeUp}>
+    <Card className='h-full'>
+      <CardContent className='p-5'>
+        <div className='flex items-center justify-between mb-3'>
+          <span className='text-sm text-muted-foreground'>{label}</span>
+          <Icon size={18} className='text-muted-foreground' />
+        </div>
+        {loading ? (
+          <Loading className='h-14 justify-start' />
+        ) : (
+          <>
+            <p className='text-3xl font-bold'>{value}</p>
+            <p className='mt-1 text-xs text-muted-foreground'>{hint}</p>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  </motion.div>
+);
+
+const uptimeColor = (uptime: number | null) => {
+  if (uptime === null) return 'bg-muted';
+  if (uptime >= 99.9) return 'bg-green-500';
+  return uptime >= 99 ? 'bg-amber-500' : 'bg-red-500';
+};
+
+/** One bar per day for the last 30 days; grey where nothing was measured. */
+const UptimeStrip: FC<{ daily: HealthComponent['daily'] }> = ({ daily }) => (
+  <div className='mt-3 flex h-5 gap-[2px]'>
+    {daily.map((d) => (
+      <div
+        key={d.date}
+        className={cn('flex-1 rounded-[1px]', uptimeColor(d.uptime))}
+        title={`${formatShortDate(d.date)}: ${d.uptime === null ? 'no data' : `${d.uptime}% uptime`}`}
+      />
+    ))}
+  </div>
+);
+
+const ComponentTile: FC<{ component: HealthComponent }> = ({ component }) => {
+  const Icon = COMPONENT_ICONS[component.key];
+  const style = STATUS_STYLES[component.status];
+  const StatusIcon = style.icon;
+  return (
+    <div className='rounded-lg border border-border p-4' title={component.error}>
+      <div className='flex items-center gap-3'>
+        <Icon size={20} className='text-muted-foreground shrink-0' />
+        <div className='min-w-0'>
+          <p className='text-sm font-medium truncate'>{component.name}</p>
+          <div className='flex items-center gap-2 mt-0.5 flex-wrap'>
+            <span className={cn('inline-flex items-center gap-1 text-xs', style.text)}>
+              <StatusIcon size={12} /> {component.status}
+            </span>
+            <span className='text-xs text-muted-foreground'>
+              {formatPercent(component.uptime30d)}
+            </span>
+            {component.latencyMs !== null && (
+              <span className='text-xs text-muted-foreground'>
+                · {formatMs(component.latencyMs)}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+      <UptimeStrip daily={component.daily} />
+    </div>
+  );
+};
+
+const IncidentRow: FC<{ incident: HealthIncident; name: string }> = ({ incident, name }) => {
+  const style = STATUS_STYLES[incident.status];
+  const StatusIcon = style.icon;
+  return (
+    <li className='flex items-center justify-between gap-3 py-2 text-sm'>
+      <span className='flex items-center gap-2 min-w-0'>
+        <StatusIcon size={14} className={cn('shrink-0', style.text)} />
+        <span className='truncate'>
+          {name} {incident.status}
+        </span>
+      </span>
+      <span className='shrink-0 text-xs text-muted-foreground'>
+        {incident.endedAt === null && <span className={style.text}>Ongoing · </span>}
+        {formatDuration(incident.durationMinutes)} ·{' '}
+        {formatRelativeTime(new Date(incident.startedAt))}
+      </span>
+    </li>
+  );
+};
+
+const SystemHealthCard: FC = () => {
+  const { data, isLoading, isError } = usePlatformHealth();
+  // Hash map from component key to its display name for the incident list.
+  const names = new Map(data?.components.map((c) => [c.key, c.name]) ?? []);
+
+  return (
+    <Card>
+      <CardHeader className='pb-4'>
+        <div className='flex items-start justify-between gap-4'>
+          <div>
+            <CardTitle className='text-lg'>System Health</CardTitle>
+            <CardDescription className={data ? STATUS_STYLES[data.overall].text : undefined}>
+              {data ? OVERALL_TEXT[data.overall] : 'Checking…'}
+            </CardDescription>
+          </div>
+          {data?.checkedAt && (
+            <span className='text-xs text-muted-foreground'>
+              Checked {formatRelativeTime(new Date(data.checkedAt))}
+            </span>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent className='space-y-6'>
+        {isLoading ? (
+          <Loading className='h-24' />
+        ) : isError || !data ? (
+          <LoadError className='h-24' />
+        ) : (
+          <>
+            <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4'>
+              {data.components.map((c) => (
+                <ComponentTile key={c.key} component={c} />
+              ))}
+            </div>
+            <p className='text-xs text-muted-foreground'>
+              Percentages are 30-day uptime; bars show each day&apos;s uptime.
+            </p>
+            <div>
+              <h3 className='text-sm font-medium mb-1'>Recent incidents (7 days)</h3>
+              {data.incidents.length === 0 ? (
+                <p className='text-sm text-muted-foreground'>No incidents in the last 7 days.</p>
+              ) : (
+                <ul className='divide-y divide-border'>
+                  {data.incidents.map((incident) => (
+                    <IncidentRow
+                      key={`${incident.component}-${incident.startedAt}`}
+                      incident={incident}
+                      name={names.get(incident.component) ?? incident.component}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+const TrafficCard: FC = () => {
+  const [range, setRange] = useState<MetricsRange>('24h');
+  const { data, isLoading, isError } = usePlatformTraffic(range);
+  const chartData =
+    data?.points.map((p) => ({ ...p, label: formatBucket(p.start, data.granularity) })) ?? [];
+
+  return (
+    <Card className='h-full'>
+      <CardHeader className='pb-2'>
+        <div className='flex items-start justify-between gap-4'>
+          <div>
+            <CardTitle className='text-lg'>API Traffic</CardTitle>
+            <CardDescription>
+              Requests per {data?.granularity === 'day' ? 'day' : 'hour'}
+              {data &&
+                ` · ${formatNumber(data.totals.requests)} total, ${formatNumber(data.totals.errors)} server errors`}
+            </CardDescription>
+          </div>
+          <RangeSelect value={range} onChange={setRange} />
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <Loading className='h-72' />
+        ) : isError || !data ? (
+          <LoadError className='h-72' />
+        ) : (
+          <div className='h-72'>
+            <ResponsiveContainer width='100%' height='100%'>
+              <AreaChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                <defs>
+                  <linearGradient id='trafficGrad' x1='0' y1='0' x2='0' y2='1'>
+                    <stop offset='5%' stopColor='hsl(var(--primary))' stopOpacity={0.3} />
+                    <stop offset='95%' stopColor='hsl(var(--primary))' stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray='3 3' className='stroke-border' />
+                <XAxis
+                  dataKey='label'
+                  tick={{ fontSize: 12 }}
+                  className='text-muted-foreground'
+                  minTickGap={16}
+                />
+                <YAxis
+                  tick={{ fontSize: 12 }}
+                  className='text-muted-foreground'
+                  allowDecimals={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: 'hsl(var(--card))',
+                    border: '1px solid hsl(var(--border))',
+                    borderRadius: 8,
+                    fontSize: 13,
+                  }}
+                  formatter={(value, name) => [
+                    formatNumber(Number(value)),
+                    name === 'errors' ? 'Server errors' : 'Requests',
+                  ]}
+                />
+                <Area
+                  type='monotone'
+                  dataKey='requests'
+                  stroke='hsl(var(--primary))'
+                  fill='url(#trafficGrad)'
+                  strokeWidth={2}
+                />
+                <Area
+                  type='monotone'
+                  dataKey='errors'
+                  stroke='hsl(var(--destructive))'
+                  fill='transparent'
+                  strokeWidth={1.5}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+const FeatureAdoptionCard: FC = () => {
+  const [range, setRange] = useState<MetricsRange>('30d');
+  const { data, isLoading, isError } = usePlatformFeatures(range);
+  const maxUses = Math.max(1, ...(data?.features.map((f) => f.uses) ?? []));
+
+  return (
+    <Card className='h-full'>
+      <CardHeader className='pb-2'>
+        <div className='flex items-start justify-between gap-4'>
+          <div>
+            <CardTitle className='text-lg'>Feature Adoption</CardTitle>
+            <CardDescription>
+              Most used platform features
+              {data && ` · ${formatNumber(data.activeBusinesses)} active businesses`}
+            </CardDescription>
+          </div>
+          <RangeSelect value={range} onChange={setRange} />
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <Loading className='h-72' />
+        ) : isError || !data ? (
+          <LoadError className='h-72' />
+        ) : (
+          <div className='space-y-5 max-h-[22rem] overflow-y-auto pr-1'>
+            {data.features.map((feature) => (
+              <div key={feature.key} className='space-y-1.5'>
+                <div className='flex items-center justify-between text-sm gap-3'>
+                  <span className='font-medium truncate'>{feature.name}</span>
+                  <span className='text-muted-foreground shrink-0'>
+                    {formatNumber(feature.uses)} uses
+                  </span>
+                </div>
+                <div className='h-2.5 w-full rounded-full bg-muted overflow-hidden'>
+                  <motion.div
+                    className='h-full rounded-full bg-primary'
+                    initial={{ width: 0 }}
+                    animate={{ width: `${(feature.uses / maxUses) * 100}%` }}
+                    transition={{ duration: 0.8, delay: 0.2 }}
+                  />
+                </div>
+                <p className='text-xs text-muted-foreground'>
+                  {formatNumber(feature.businesses)}{' '}
+                  {feature.businesses === 1 ? 'business' : 'businesses'} ·{' '}
+                  {(feature.adoptionRate * 100).toFixed(0)}% adoption
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
 const Analytics: FC = () => {
+  const { data: summary, isLoading } = usePlatformSummary();
+
+  const stats = [
+    {
+      label: 'Websites Published',
+      icon: Globe,
+      value: summary ? formatNumber(summary.websites.published) : DASH,
+      hint: summary ? `${formatNumber(summary.websites.total)} websites created` : '',
+    },
+    {
+      label: 'AI Queries (24h)',
+      icon: Zap,
+      value: summary ? formatNumber(summary.aiQueries.last24h) : DASH,
+      hint: summary
+        ? changeText(summary.aiQueries.last24h, summary.aiQueries.previous24h) +
+          (summary.aiQueries.failed24h
+            ? ` · ${formatNumber(summary.aiQueries.failed24h)} failed`
+            : '')
+        : '',
+    },
+    {
+      label: 'Avg Response Time',
+      icon: Clock,
+      value: summary ? formatMs(summary.responseTime.avgMs) : DASH,
+      hint: summary
+        ? `p95 ${formatMs(summary.responseTime.p95Ms)} · ${(summary.responseTime.errorRate * 100).toFixed(2)}% errors (24h)`
+        : '',
+    },
+    {
+      label: 'Uptime (30d)',
+      icon: CheckCircle,
+      value: summary ? formatPercent(summary.uptime.percent) : DASH,
+      hint: summary?.uptime.since
+        ? `Measured since ${formatShortDate(summary.uptime.since)}`
+        : 'Collecting data',
+    },
+  ];
+
   return (
     <div className='space-y-6'>
       <div>
@@ -66,151 +489,34 @@ const Analytics: FC = () => {
         <p className='text-sm text-muted-foreground'>System performance and feature usage</p>
       </div>
 
-      {/* Stat Cards */}
       <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
-        {statCards.map((stat, i) => (
-          <motion.div
-            key={stat.label}
-            custom={i}
-            initial='hidden'
-            animate='visible'
-            variants={fadeUp}
-          >
-            <Card>
-              <CardContent className='p-5'>
-                <div className='flex items-center justify-between mb-3'>
-                  <span className='text-sm text-muted-foreground'>{stat.label}</span>
-                  <stat.icon size={18} className='text-muted-foreground' />
-                </div>
-                <p className='text-3xl font-bold'>{stat.value}</p>
-              </CardContent>
-            </Card>
-          </motion.div>
+        {stats.map((stat, i) => (
+          <StatCard key={stat.label} index={i} loading={isLoading} {...stat} />
         ))}
       </div>
 
-      {/* System Health */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
       >
-        <Card>
-          <CardHeader className='pb-4'>
-            <CardTitle className='text-lg'>System Health</CardTitle>
-            <CardDescription>All systems operational</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
-              {systemHealth.map((sys) => (
-                <div
-                  key={sys.name}
-                  className='flex items-center gap-3 rounded-lg border border-border p-4'
-                >
-                  <sys.icon size={20} className='text-muted-foreground shrink-0' />
-                  <div className='min-w-0'>
-                    <p className='text-sm font-medium truncate'>{sys.name}</p>
-                    <div className='flex items-center gap-2 mt-0.5'>
-                      <span className='inline-flex items-center gap-1 text-xs text-green-600 dark:text-green-400'>
-                        <CheckCircle size={12} /> operational
-                      </span>
-                      <span className='text-xs text-muted-foreground'>{sys.uptime}</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <SystemHealthCard />
       </motion.div>
 
-      {/* API Traffic & Feature Adoption */}
       <div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
         >
-          <Card className='h-full'>
-            <CardHeader className='pb-2'>
-              <CardTitle className='text-lg'>API Traffic (Today)</CardTitle>
-              <CardDescription>Requests per hour</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className='h-72'>
-                <ResponsiveContainer width='100%' height='100%'>
-                  <AreaChart
-                    data={trafficData}
-                    margin={{ top: 5, right: 10, left: -10, bottom: 0 }}
-                  >
-                    <defs>
-                      <linearGradient id='trafficGrad' x1='0' y1='0' x2='0' y2='1'>
-                        <stop offset='5%' stopColor='hsl(var(--primary))' stopOpacity={0.3} />
-                        <stop offset='95%' stopColor='hsl(var(--primary))' stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray='3 3' className='stroke-border' />
-                    <XAxis
-                      dataKey='time'
-                      tick={{ fontSize: 12 }}
-                      className='text-muted-foreground'
-                    />
-                    <YAxis tick={{ fontSize: 12 }} className='text-muted-foreground' />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'hsl(var(--card))',
-                        border: '1px solid hsl(var(--border))',
-                        borderRadius: 8,
-                        fontSize: 13,
-                      }}
-                    />
-                    <Area
-                      type='monotone'
-                      dataKey='requests'
-                      stroke='hsl(var(--primary))'
-                      fill='url(#trafficGrad)'
-                      strokeWidth={2}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
+          <TrafficCard />
         </motion.div>
-
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.4 }}
         >
-          <Card className='h-full'>
-            <CardHeader className='pb-2'>
-              <CardTitle className='text-lg'>Feature Adoption</CardTitle>
-              <CardDescription>Most used platform features</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className='space-y-5'>
-                {featureAdoption.map((feature) => (
-                  <div key={feature.name} className='space-y-1.5'>
-                    <div className='flex items-center justify-between text-sm'>
-                      <span className='font-medium'>{feature.name}</span>
-                      <span className='text-muted-foreground'>
-                        {feature.uses.toLocaleString()} uses
-                      </span>
-                    </div>
-                    <div className='h-2.5 w-full rounded-full bg-muted overflow-hidden'>
-                      <motion.div
-                        className='h-full rounded-full bg-primary'
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(feature.uses / feature.max) * 100}%` }}
-                        transition={{ duration: 0.8, delay: 0.5 }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <FeatureAdoptionCard />
         </motion.div>
       </div>
     </div>
