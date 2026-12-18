@@ -1,4 +1,5 @@
 import { useState, useEffect, type FC } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Eye, Ban, Mail, CheckCircle2, Building2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -20,7 +21,7 @@ import { ApiError } from '@/lib/api-client';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useSelection } from '@/hooks/useSelection';
 import {
-  useBusinesses, useToggleSuspendBusiness,
+  useBusiness, useBusinesses, useToggleSuspendBusiness,
   useBulkToggleSuspendBusinesses, useSendBusinessEmail,
 } from '@/hooks/useBusinesses';
 import {
@@ -56,7 +57,16 @@ const Businesses: FC = () => {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<BusinessStatusFilter>('all');
-  const [detailBiz, setDetailBiz] = useState<ApiBusiness | null>(null);
+  const [selectedBiz, setSelectedBiz] = useState<ApiBusiness | null>(null);
+  // Other pages (e.g. Referrals) link to /businesses?view=<id> to open a business's details.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const viewId = searchParams.get('view');
+  const { data: linkedBiz } = useBusiness(viewId);
+  const detailBiz = selectedBiz ?? (viewId ? linkedBiz ?? null : null);
+  const setDetailBiz = (biz: ApiBusiness | null) => {
+    setSelectedBiz(biz);
+    if (!biz && viewId) setSearchParams({}, { replace: true });
+  };
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmIds, setConfirmIds] = useState<string[]>([]);
@@ -307,6 +317,12 @@ const Businesses: FC = () => {
                     <Label className='text-xs text-muted-foreground'>Owner Email</Label>
                     <p className='text-sm font-medium break-all'>{detailBiz.ownerEmail}</p>
                   </div>
+                  {detailBiz.referralCode && (
+                    <div>
+                      <Label className='text-xs text-muted-foreground'>Referral Code</Label>
+                      <p className='font-mono text-sm font-medium'>{detailBiz.referralCode}</p>
+                    </div>
+                  )}
                   {detailBiz.categoryName && (
                     <div>
                       <Label className='text-xs text-muted-foreground'>Category</Label>

@@ -14,3 +14,15 @@ export function formatRelativeTime(date: Date): string {
   if (days < 7) return `${days}d ago`;
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
+
+/** Formats a minor-unit amount (980 → "$9.80"); Stripe's lowercase currency codes are uppercased first. */
+export function formatMinorUnits(amount: number, currency: string): string {
+  const code = currency.toUpperCase();
+  try {
+    const formatter = new Intl.NumberFormat('en-US', { style: 'currency', currency: code });
+    const digits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
+    return formatter.format(amount / 10 ** digits);
+  } catch {
+    return `${code} ${(amount / 100).toFixed(2)}`;
+  }
+}

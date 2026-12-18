@@ -16,6 +16,7 @@ import Analytics from '@/pages/Analytics';
 import ActivityLogs from '@/pages/ActivityLogs';
 import Reports from '@/pages/Reports';
 import Waitlist from '@/pages/Waitlist';
+import Referrals from '@/pages/Referrals';
 import AiConsumption from '@/pages/AiConsumption';
 import RolesPermissions from '@/pages/RolesPermissions';
 import Support from '@/pages/Support';
@@ -47,6 +48,7 @@ const App: FC = () => (
               <Route path='/analytics' element={<Analytics />} />
               <Route path='/reports' element={<Reports />} />
               <Route path='/waitlist' element={<Waitlist />} />
+              <Route path='/referrals' element={<Referrals />} />
               <Route path='/ai-consumption' element={<AiConsumption />} />
               <Route path='/roles' element={<RolesPermissions />} />
               <Route path='/support' element={<Support />} />
