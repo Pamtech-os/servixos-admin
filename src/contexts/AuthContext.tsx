@@ -57,11 +57,12 @@ const AuthProvider: FC<PropsWithChildren> = ({ children }) => {
 
     // restoreSession() is deduplicated at module level — safe against StrictMode double-effect
     restoreSession()
-      .then((ok) => {
+      .then((outcome) => {
         if (cancelled) return;
-        if (ok) {
+        if (outcome.ok) {
           setState({
-            admin: cachedAdmin,
+            // The refresh returns the current profile, so a role change shows on reload.
+            admin: outcome.admin ?? cachedAdmin,
             mustChangePassword: false,
             isAuthenticated: true,
             isLoading: false,

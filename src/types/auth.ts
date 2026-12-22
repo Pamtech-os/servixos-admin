@@ -3,6 +3,10 @@ export interface Admin {
   firstName: string;
   lastName: string;
   email: string;
+  /** null when no role is assigned. Missing from a profile cached before the API sent it. */
+  role?: { id: string; name: string } | null;
+  /** The role's permissions; sent on every sign-in and refresh. */
+  permissions?: string[];
 }
 
 export interface LoginSuccessData {
