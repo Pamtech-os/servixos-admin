@@ -39,4 +39,11 @@ export const ALL_PERMISSIONS: PermissionDef[] = [
   { key: 'support.manage', label: 'Manage Support' },
   { key: 'activity_logs.view', label: 'View Activity Logs' },
   { key: 'subscriptions.view', label: 'View Subscriptions' },
+  { key: 'settings.view', label: 'View Platform Settings' },
+  { key: 'settings.manage', label: 'Manage Platform Settings' },
 ];
+
+export const ADMIN_PERMISSIONS = {
+  SETTINGS_VIEW: 'settings.view',
+  SETTINGS_MANAGE: 'settings.manage',
+} as const;

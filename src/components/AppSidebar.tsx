@@ -8,10 +8,12 @@ import {
   isNavGroup,
   isNavItemActive,
   type NavBadgeKey,
+  type NavEntry,
   type NavGroup,
   type NavItem,
 } from '@/config/navigation';
 import { usePendingSupportCount } from '@/hooks/useSupport';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import servixLogo from '@/assets/servix-logo.png';
 
 const SidebarLogo = memo(() => (
@@ -147,6 +149,15 @@ const AppSidebar = () => {
   const { logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { data: supportPending } = usePendingSupportCount();
+  const permissions = useAdminPermissions();
+  // Items that need a permission stay hidden until the admin's role confirms it.
+  const isVisible = (item: NavItem) => !item.permission || permissions.has(item.permission);
+  const visibleEntries = navEntries.flatMap<NavEntry>((entry) => {
+    if (!isNavGroup(entry)) return isVisible(entry) ? [entry] : [];
+    const items = entry.items.filter(isVisible);
+    if (items.length === 0) return [];
+    return [items.length === entry.items.length ? entry : { ...entry, items }];
+  });
   const badgeCounts: BadgeCounts = { supportPending };
   // Explicit open/closed choices; groups without one default to open when they hold the active route
   const [groupToggles, setGroupToggles] = useState<Record<string, boolean>>({});
@@ -190,7 +201,7 @@ const AppSidebar = () => {
     <div className='flex h-full flex-col'>
       <SidebarLogo />
       <nav className='flex-1 space-y-1 overflow-y-auto px-3 py-4'>
-        {navEntries.map((entry) =>
+        {visibleEntries.map((entry) =>
           isNavGroup(entry) ? (
             <NavGroupMenu
               key={entry.label}

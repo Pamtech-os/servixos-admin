@@ -15,8 +15,10 @@ import {
   Settings2,
   ShieldCheck,
   Gift,
+  SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
+import { ADMIN_PERMISSIONS } from '@/types/roles';
 
 /** Live counts the sidebar can show beside a menu item. */
 export type NavBadgeKey = 'supportPending';
@@ -26,6 +28,8 @@ export interface NavItem {
   href: string;
   icon: LucideIcon;
   badge?: NavBadgeKey;
+  /** Shown only to admins whose role has this permission. */
+  permission?: string;
 }
 
 export interface NavGroup {
@@ -71,6 +75,7 @@ export const navEntries: NavEntry[] = [
       { label: 'Roles & Permissions', href: '/roles',   icon: Shield },
       { label: 'Support',             href: '/support', icon: LifeBuoy, badge: 'supportPending' },
       { label: 'Security',            href: '/security', icon: ShieldCheck },
+      { label: 'Platform Settings',   href: '/settings', icon: SlidersHorizontal, permission: ADMIN_PERMISSIONS.SETTINGS_VIEW },
     ],
   },
 ];

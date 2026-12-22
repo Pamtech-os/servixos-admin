@@ -21,6 +21,7 @@ import AiConsumption from '@/pages/AiConsumption';
 import RolesPermissions from '@/pages/RolesPermissions';
 import Support from '@/pages/Support';
 import Security from '@/pages/Security';
+import PlatformSettings from '@/pages/PlatformSettings';
 import NotFound from '@/pages/NotFound';
 
 const queryClient = new QueryClient({
@@ -53,6 +54,7 @@ const App: FC = () => (
               <Route path='/roles' element={<RolesPermissions />} />
               <Route path='/support' element={<Support />} />
               <Route path='/security' element={<Security />} />
+              <Route path='/settings' element={<PlatformSettings />} />
             </Route>
             <Route path='/' element={<Navigate to='/login' replace />} />
             <Route path='*' element={<NotFound />} />

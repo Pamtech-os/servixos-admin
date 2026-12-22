@@ -1,3 +1,4 @@
+import type { Admin } from '@/types/auth';
 import { storage } from './storage';
 
 const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '');
@@ -13,12 +14,15 @@ export class ApiError extends Error {
   }
 }
 
-// Deduplicates concurrent refresh calls (survives StrictMode remount cycles)
-let _refreshPromise: Promise<boolean> | null = null;
-// Deduplicates the initial session-restore call across StrictMode double-effect
-let _restorePromise: Promise<boolean> | null = null;
+/** A failed refresh, or a fresh session with the admin's profile (null from an older API). */
+export type RefreshOutcome = { ok: false } | { ok: true; admin: Admin | null };
 
-async function callRefresh(): Promise<boolean> {
+// Deduplicates concurrent refresh calls (survives StrictMode remount cycles)
+let _refreshPromise: Promise<RefreshOutcome> | null = null;
+// Deduplicates the initial session-restore call across StrictMode double-effect
+let _restorePromise: Promise<RefreshOutcome> | null = null;
+
+async function callRefresh(): Promise<RefreshOutcome> {
   try {
     const res = await fetch(`${BASE}${PREFIX}/auth/refresh`, {
       method: 'POST',
@@ -29,11 +33,15 @@ async function callRefresh(): Promise<boolean> {
       },
       body: JSON.stringify({}),
     });
-    if (!res.ok) return false;
-    const json = await res.json();
-    return !!json.success;
+    if (!res.ok) return { ok: false };
+    const json = (await res.json()) as { success?: boolean; data?: { admin?: Admin } };
+    if (!json.success) return { ok: false };
+    const admin = json.data?.admin ?? null;
+    // Keeps the cached profile (and its permissions) current after every refresh.
+    if (admin) storage.setAdmin(admin);
+    return { ok: true, admin };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 
@@ -42,7 +50,7 @@ async function callRefresh(): Promise<boolean> {
  * Module-level promise ensures a single network call even when React
  * StrictMode fires the calling useEffect twice (mount → unmount → remount).
  */
-export function restoreSession(): Promise<boolean> {
+export function restoreSession(): Promise<RefreshOutcome> {
   if (!_restorePromise) {
     _restorePromise = callRefresh().finally(() => {
       _restorePromise = null;
@@ -79,7 +87,7 @@ async function send(path: string, options: RequestOptions = {}): Promise<Respons
       });
     }
     const refreshed = await _refreshPromise;
-    if (refreshed) {
+    if (refreshed.ok) {
       return send(path, { ...options, _isRetry: true });
     }
     storage.clear();
@@ -116,8 +124,14 @@ export const apiClient = {
     request<T>(path, { method: 'POST', body: JSON.stringify(body), ...opts }),
   patch: <T>(path: string, body: unknown, opts?: Pick<RequestOptions, 'auth'>) =>
     request<T>(path, { method: 'PATCH', body: JSON.stringify(body), ...opts }),
-  delete: <T>(path: string, opts?: Pick<RequestOptions, 'auth'>) =>
-    request<T>(path, { method: 'DELETE', ...opts }),
+  delete: <T>(path: string, opts?: Pick<RequestOptions, 'auth'> & { body?: unknown }) => {
+    const { body, ...rest } = opts ?? {};
+    return request<T>(path, {
+      method: 'DELETE',
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...rest,
+    });
+  },
   // For file downloads. Errors still arrive in the standard JSON envelope.
   download: async (path: string): Promise<{ blob: Blob; filename: string | null }> => {
     const res = await send(path, { method: 'GET' });
