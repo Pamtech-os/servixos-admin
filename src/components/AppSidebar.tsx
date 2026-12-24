@@ -1,7 +1,8 @@
-import { useState, useEffect, memo, type FC } from 'react';
+import { useState, memo, type FC } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LogOut, Menu, X, Moon, Sun, ChevronDown } from 'lucide-react';
+import { LogOut, Menu, X, ChevronDown } from 'lucide-react';
+import ThemeToggle from '@/components/ThemeToggle';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   navEntries,
@@ -161,27 +162,6 @@ const AppSidebar = () => {
   const badgeCounts: BadgeCounts = { supportPending };
   // Explicit open/closed choices; groups without one default to open when they hold the active route
   const [groupToggles, setGroupToggles] = useState<Record<string, boolean>>({});
-  const [dark, setDark] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      (() => {
-        const stored = localStorage.getItem('theme');
-        return (
-          stored === 'dark' ||
-          (!stored && window.matchMedia('(prefers-color-scheme: dark)').matches)
-        );
-      })()
-  );
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
-    localStorage.setItem('theme', dark ? 'dark' : 'light');
-  }, [dark]);
-
-  const toggleTheme = () => {
-    setDark((prev) => !prev);
-  };
-
   const closeMobile = () => setMobileOpen(false);
 
   const resolveGroupOpen = (group: NavGroup, toggles: Record<string, boolean>) =>
@@ -224,13 +204,7 @@ const AppSidebar = () => {
         )}
       </nav>
       <div className='space-y-1 border-t border-border px-3 py-4'>
-        <button
-          onClick={toggleTheme}
-          className='flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
-        >
-          {dark ? <Sun size={18} /> : <Moon size={18} />}
-          {dark ? 'Light Mode' : 'Dark Mode'}
-        </button>
+        <ThemeToggle variant='inline' className='mb-2' />
         <button
           onClick={handleLogout}
           className='flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-red-500 transition-colors hover:bg-destructive/10'

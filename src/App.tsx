@@ -1,4 +1,5 @@
 import type { FC } from 'react';
+import { ThemeProvider } from 'next-themes';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
@@ -31,38 +32,40 @@ const queryClient = new QueryClient({
 });
 
 const App: FC = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <BrowserRouter>
-        <AuthProvider>
-          <Routes>
-            <Route path='/login' element={<Login />} />
-            <Route path='/forgot-password' element={<ForgotPassword />} />
-            <Route path='/change-password' element={<ChangePassword />} />
-            <Route element={<AppLayout />}>
-              <Route path='/dashboard' element={<PortalDashboard />} />
-              <Route path='/users' element={<Users />} />
-              <Route path='/activity-logs' element={<ActivityLogs />} />
-              <Route path='/businesses' element={<Businesses />} />
-              <Route path='/subscriptions' element={<Subscriptions />} />
-              <Route path='/analytics' element={<Analytics />} />
-              <Route path='/reports' element={<Reports />} />
-              <Route path='/waitlist' element={<Waitlist />} />
-              <Route path='/referrals' element={<Referrals />} />
-              <Route path='/ai-consumption' element={<AiConsumption />} />
-              <Route path='/roles' element={<RolesPermissions />} />
-              <Route path='/support' element={<Support />} />
-              <Route path='/security' element={<Security />} />
-              <Route path='/settings' element={<PlatformSettings />} />
-            </Route>
-            <Route path='/' element={<Navigate to='/login' replace />} />
-            <Route path='*' element={<NotFound />} />
-          </Routes>
-        </AuthProvider>
-      </BrowserRouter>
-    </TooltipProvider>
-  </QueryClientProvider>
+  <ThemeProvider attribute='class' defaultTheme='system' enableSystem disableTransitionOnChange>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <BrowserRouter>
+          <AuthProvider>
+            <Routes>
+              <Route path='/login' element={<Login />} />
+              <Route path='/forgot-password' element={<ForgotPassword />} />
+              <Route path='/change-password' element={<ChangePassword />} />
+              <Route element={<AppLayout />}>
+                <Route path='/dashboard' element={<PortalDashboard />} />
+                <Route path='/users' element={<Users />} />
+                <Route path='/activity-logs' element={<ActivityLogs />} />
+                <Route path='/businesses' element={<Businesses />} />
+                <Route path='/subscriptions' element={<Subscriptions />} />
+                <Route path='/analytics' element={<Analytics />} />
+                <Route path='/reports' element={<Reports />} />
+                <Route path='/waitlist' element={<Waitlist />} />
+                <Route path='/referrals' element={<Referrals />} />
+                <Route path='/ai-consumption' element={<AiConsumption />} />
+                <Route path='/roles' element={<RolesPermissions />} />
+                <Route path='/support' element={<Support />} />
+                <Route path='/security' element={<Security />} />
+                <Route path='/settings' element={<PlatformSettings />} />
+              </Route>
+              <Route path='/' element={<Navigate to='/login' replace />} />
+              <Route path='*' element={<NotFound />} />
+            </Routes>
+          </AuthProvider>
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  </ThemeProvider>
 );
 
 export default App;
