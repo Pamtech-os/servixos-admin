@@ -15,6 +15,8 @@ import {
 } from '@/config/navigation';
 import { usePendingSupportCount } from '@/hooks/useSupport';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
+import { usePendingProfileChangeCount } from '@/hooks/useProfileChanges';
+import { ADMIN_PERMISSIONS } from '@/types/roles';
 import servixLogo from '@/assets/servix-logo.png';
 
 const SidebarLogo = memo(() => (
@@ -29,6 +31,7 @@ type BadgeCounts = Partial<Record<NavBadgeKey, number>>;
 
 const BADGE_LABELS: Record<NavBadgeKey, string> = {
   supportPending: 'pending support tickets',
+  profileChangesPending: 'profile changes waiting for review',
 };
 
 const CountBadge: FC<{ count: number; label: string }> = ({ count, label }) => (
@@ -151,6 +154,9 @@ const AppSidebar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { data: supportPending } = usePendingSupportCount();
   const permissions = useAdminPermissions();
+  const { data: profileChangesPending } = usePendingProfileChangeCount(
+    permissions.has(ADMIN_PERMISSIONS.BUSINESSES_VIEW),
+  );
   // Items that need a permission stay hidden until the admin's role confirms it.
   const isVisible = (item: NavItem) => !item.permission || permissions.has(item.permission);
   const visibleEntries = navEntries.flatMap<NavEntry>((entry) => {
@@ -159,7 +165,7 @@ const AppSidebar = () => {
     if (items.length === 0) return [];
     return [items.length === entry.items.length ? entry : { ...entry, items }];
   });
-  const badgeCounts: BadgeCounts = { supportPending };
+  const badgeCounts: BadgeCounts = { supportPending, profileChangesPending };
   // Explicit open/closed choices; groups without one default to open when they hold the active route
   const [groupToggles, setGroupToggles] = useState<Record<string, boolean>>({});
   const closeMobile = () => setMobileOpen(false);
