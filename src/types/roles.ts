@@ -44,6 +44,8 @@ export const ALL_PERMISSIONS: PermissionDef[] = [
 ];
 
 export const ADMIN_PERMISSIONS = {
+  BUSINESSES_VIEW: 'businesses.view',
+  BUSINESSES_MANAGE: 'businesses.manage',
   SETTINGS_VIEW: 'settings.view',
   SETTINGS_MANAGE: 'settings.manage',
 } as const;

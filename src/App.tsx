@@ -12,6 +12,7 @@ import ChangePassword from '@/pages/ChangePassword';
 import PortalDashboard from '@/pages/PortalDashboard';
 import Users from '@/pages/Users';
 import Businesses from '@/pages/Businesses';
+import ProfileChanges from '@/pages/ProfileChanges';
 import Subscriptions from '@/pages/Subscriptions';
 import Analytics from '@/pages/Analytics';
 import ActivityLogs from '@/pages/ActivityLogs';
@@ -47,6 +48,7 @@ const App: FC = () => (
                 <Route path='/users' element={<Users />} />
                 <Route path='/activity-logs' element={<ActivityLogs />} />
                 <Route path='/businesses' element={<Businesses />} />
+                <Route path='/profile-changes' element={<ProfileChanges />} />
                 <Route path='/subscriptions' element={<Subscriptions />} />
                 <Route path='/analytics' element={<Analytics />} />
                 <Route path='/reports' element={<Reports />} />

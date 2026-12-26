@@ -16,12 +16,13 @@ import {
   ShieldCheck,
   Gift,
   SlidersHorizontal,
+  UserPen,
   type LucideIcon,
 } from 'lucide-react';
 import { ADMIN_PERMISSIONS } from '@/types/roles';
 
 /** Live counts the sidebar can show beside a menu item. */
-export type NavBadgeKey = 'supportPending';
+export type NavBadgeKey = 'supportPending' | 'profileChangesPending';
 
 export interface NavItem {
   label: string;
@@ -53,6 +54,13 @@ export const navEntries: NavEntry[] = [
     items: [
       { label: 'Users',         href: '/users',         icon: Users },
       { label: 'Businesses',    href: '/businesses',    icon: Building2 },
+      {
+        label: 'Profile Changes',
+        href: '/profile-changes',
+        icon: UserPen,
+        badge: 'profileChangesPending',
+        permission: ADMIN_PERMISSIONS.BUSINESSES_VIEW,
+      },
       { label: 'Subscriptions', href: '/subscriptions', icon: CreditCard },
       { label: 'Referrals',     href: '/referrals',     icon: Gift },
       { label: 'Waitlist',      href: '/waitlist',      icon: Hourglass },
