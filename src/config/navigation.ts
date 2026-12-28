@@ -17,6 +17,7 @@ import {
   Gift,
   SlidersHorizontal,
   UserPen,
+  ToggleRight,
   type LucideIcon,
 } from 'lucide-react';
 import { ADMIN_PERMISSIONS } from '@/types/roles';
@@ -84,6 +85,7 @@ export const navEntries: NavEntry[] = [
       { label: 'Support',             href: '/support', icon: LifeBuoy, badge: 'supportPending' },
       { label: 'Security',            href: '/security', icon: ShieldCheck },
       { label: 'Platform Settings',   href: '/settings', icon: SlidersHorizontal, permission: ADMIN_PERMISSIONS.SETTINGS_VIEW },
+      { label: 'App Modules',         href: '/app-modules', icon: ToggleRight, permission: ADMIN_PERMISSIONS.MODULES_VIEW },
     ],
   },
 ];
