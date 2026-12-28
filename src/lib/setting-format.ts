@@ -20,6 +20,7 @@ export const CATEGORY_LABELS: Record<SettingCategory, string> = {
   uploads: 'Uploads',
   team: 'Team and calls',
   cache: 'Cache lifetimes',
+  monitoring: 'Health alerts',
 };
 
 export const UNLIMITED = -1;

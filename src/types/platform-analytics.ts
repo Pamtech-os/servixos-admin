@@ -28,6 +28,8 @@ export interface HealthComponent {
   latencyMs: number | null;
   uptime30d: number | null;
   error?: string;
+  /** What to check first, while the component is not operational. */
+  hint?: string;
   daily: { date: string; uptime: number | null }[];
 }
 
@@ -37,6 +39,51 @@ export interface HealthIncident {
   startedAt: string;
   endedAt: string | null;
   durationMinutes: number;
+  error?: string;
+  hint?: string;
+  /** API outages: restart (clean shutdown) or crash. */
+  cause?: 'restart' | 'crash';
+}
+
+export type HealthAlertKind =
+  | 'down'
+  | 'degraded'
+  | 'escalated'
+  | 'reminder'
+  | 'recovered'
+  | 'api_restarted';
+
+/** Pushed live on the admin socket. */
+export interface HealthAlert {
+  kind: HealthAlertKind;
+  component: HealthComponentKey;
+  componentName: string;
+  status: HealthStatus;
+  title: string;
+  summary: string;
+  error?: string;
+  hint: string;
+  startedAt: string;
+  durationMinutes: number;
+  at: string;
+}
+
+/** One entry of the health log. */
+export interface HealthEvent {
+  kind: 'api_started' | 'api_stopping' | 'alert';
+  at: string;
+  component?: HealthComponentKey;
+  alert?: HealthAlertKind;
+  status?: HealthStatus;
+  startedAt?: string;
+  durationMinutes?: number;
+  error?: string;
+  hint?: string;
+  cause?: 'restart' | 'crash';
+  signal?: string;
+  uptimeSeconds?: number;
+  memoryMb?: number;
+  instance?: { id?: string; commit?: string };
 }
 
 export interface PlatformHealth {
