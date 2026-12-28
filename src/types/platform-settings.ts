@@ -12,7 +12,8 @@ export type SettingCategory =
   | 'rate_limits'
   | 'uploads'
   | 'team'
-  | 'cache';
+  | 'cache'
+  | 'monitoring';
 
 export type SettingUnit =
   | 'count'

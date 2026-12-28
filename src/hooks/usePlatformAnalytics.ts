@@ -21,6 +21,15 @@ export const usePlatformHealth = () =>
     refetchInterval: 30_000,
   });
 
+/** The live health log; refreshed by health alerts as they arrive. */
+export const useHealthEvents = () =>
+  useQuery({
+    queryKey: ['platform-health-events'],
+    queryFn: platformAnalyticsService.healthEvents,
+    staleTime: 30_000,
+    refetchInterval: ONE_MINUTE,
+  });
+
 export const usePlatformTraffic = (range: MetricsRange) =>
   useQuery({
     queryKey: ['platform-traffic', range],

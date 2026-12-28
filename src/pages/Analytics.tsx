@@ -1,9 +1,10 @@
 import type { FC, ReactNode } from 'react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   CheckCircle,
+  ChevronDown,
   Clock,
   Cpu,
   Database,
@@ -37,6 +38,7 @@ import ModernSpinner from '@/components/ModernSpinner';
 import { formatRelativeTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
+  useHealthEvents,
   usePlatformFeatures,
   usePlatformHealth,
   usePlatformSummary,
@@ -45,6 +47,7 @@ import {
 import type {
   HealthComponent,
   HealthComponentKey,
+  HealthEvent,
   HealthIncident,
   HealthStatus,
   MetricsRange,
@@ -199,7 +202,7 @@ const ComponentTile: FC<{ component: HealthComponent }> = ({ component }) => {
   const style = STATUS_STYLES[component.status];
   const StatusIcon = style.icon;
   return (
-    <div className='rounded-lg border border-border p-4' title={component.error}>
+    <div className='rounded-lg border border-border p-4'>
       <div className='flex items-center gap-3'>
         <Icon size={20} className='text-muted-foreground shrink-0' />
         <div className='min-w-0'>
@@ -219,35 +222,156 @@ const ComponentTile: FC<{ component: HealthComponent }> = ({ component }) => {
           </div>
         </div>
       </div>
+      {component.status !== 'operational' && (component.error || component.hint) && (
+        <div className='mt-3 space-y-1 text-xs'>
+          {component.error && (
+            <p className={cn('break-words', style.text)}>{component.error}</p>
+          )}
+          {component.hint && <p className='text-muted-foreground'>{component.hint}</p>}
+        </div>
+      )}
       <UptimeStrip daily={component.daily} />
     </div>
   );
 };
 
+const CAUSE_TEXT: Record<'restart' | 'crash', string> = {
+  restart: 'clean shutdown',
+  crash: 'crash or killed',
+};
+
 const IncidentRow: FC<{ incident: HealthIncident; name: string }> = ({ incident, name }) => {
+  const [open, setOpen] = useState(false);
   const style = STATUS_STYLES[incident.status];
   const StatusIcon = style.icon;
+  const hasDetails = Boolean(incident.error || incident.hint);
   return (
-    <li className='flex items-center justify-between gap-3 py-2 text-sm'>
-      <span className='flex items-center gap-2 min-w-0'>
-        <StatusIcon size={14} className={cn('shrink-0', style.text)} />
-        <span className='truncate'>
-          {name} {incident.status}
+    <li className='py-2 text-sm'>
+      <button
+        type='button'
+        className='flex w-full items-center justify-between gap-3 text-left disabled:cursor-default'
+        onClick={() => setOpen((v) => !v)}
+        disabled={!hasDetails}
+        aria-expanded={hasDetails ? open : undefined}
+      >
+        <span className='flex items-center gap-2 min-w-0'>
+          <StatusIcon size={14} className={cn('shrink-0', style.text)} />
+          <span className='truncate'>
+            {name} {incident.status}
+            {incident.cause && (
+              <span className='text-muted-foreground'> · {CAUSE_TEXT[incident.cause]}</span>
+            )}
+          </span>
         </span>
-      </span>
-      <span className='shrink-0 text-xs text-muted-foreground'>
-        {incident.endedAt === null && <span className={style.text}>Ongoing · </span>}
-        {formatDuration(incident.durationMinutes)} ·{' '}
-        {formatRelativeTime(new Date(incident.startedAt))}
-      </span>
+        <span className='flex shrink-0 items-center gap-1 text-xs text-muted-foreground'>
+          {incident.endedAt === null && <span className={style.text}>Ongoing · </span>}
+          {formatDuration(incident.durationMinutes)} ·{' '}
+          {formatRelativeTime(new Date(incident.startedAt))}
+          {hasDetails && (
+            <ChevronDown size={14} className={cn('transition-transform', open && 'rotate-180')} />
+          )}
+        </span>
+      </button>
+      {open && hasDetails && (
+        <div className='mt-2 ml-6 space-y-1 text-xs'>
+          {incident.error && <p className='break-words'>{incident.error}</p>}
+          {incident.hint && (
+            <p className='text-muted-foreground'>
+              <span className='font-medium text-foreground'>What to check: </span>
+              {incident.hint}
+            </p>
+          )}
+        </div>
+      )}
     </li>
+  );
+};
+
+const EVENT_TEXT: Record<string, string> = {
+  down: 'down',
+  degraded: 'degraded',
+  escalated: 'got worse (now down)',
+  reminder: 'still failing',
+  recovered: 'recovered',
+};
+
+const eventLine = (event: HealthEvent, names: Map<string, string>): string => {
+  const name = (event.component && names.get(event.component)) ?? event.component ?? 'Platform';
+  if (event.kind === 'api_started') {
+    return event.durationMinutes
+      ? `API started after ${formatDuration(event.durationMinutes)} down (${CAUSE_TEXT[event.cause ?? 'crash']})`
+      : 'API started';
+  }
+  if (event.kind === 'api_stopping') {
+    return `API stopping (${event.signal ?? 'signal'}) after ${formatDuration(
+      Math.round((event.uptimeSeconds ?? 0) / 60)
+    )} up`;
+  }
+  return `${name} ${EVENT_TEXT[event.alert ?? ''] ?? event.alert ?? ''}${
+    event.durationMinutes ? ` · ${formatDuration(event.durationMinutes)}` : ''
+  }`;
+};
+
+const eventTone = (event: HealthEvent): string => {
+  if (event.kind === 'api_stopping') return STATUS_STYLES.degraded.text;
+  if (event.kind === 'api_started')
+    return event.durationMinutes ? STATUS_STYLES.down.text : STATUS_STYLES.operational.text;
+  if (event.alert === 'recovered') return STATUS_STYLES.operational.text;
+  return event.status === 'down' ? STATUS_STYLES.down.text : STATUS_STYLES.degraded.text;
+};
+
+const HealthLog: FC<{ names: Map<string, string> }> = ({ names }) => {
+  const { data, isLoading, isError } = useHealthEvents();
+  if (isLoading) return <Loading className='h-16' />;
+  if (isError || !data) return <LoadError className='h-16' />;
+  if (data.length === 0) {
+    return <p className='text-sm text-muted-foreground'>Nothing recorded yet.</p>;
+  }
+  return (
+    <ul className='max-h-80 overflow-y-auto divide-y divide-border rounded-lg border border-border'>
+      {data.map((event) => (
+        <li key={`${event.kind}-${event.at}-${event.component ?? ''}`} className='px-3 py-2'>
+          <div className='flex items-center justify-between gap-3 text-sm'>
+            <span className={cn('min-w-0 truncate', eventTone(event))}>
+              {eventLine(event, names)}
+            </span>
+            <span
+              className='shrink-0 text-xs text-muted-foreground'
+              title={new Date(event.at).toLocaleString()}
+            >
+              {formatRelativeTime(new Date(event.at))}
+            </span>
+          </div>
+          {(event.error || event.hint) && (
+            <div className='mt-1 space-y-0.5 text-xs text-muted-foreground'>
+              {event.error && <p className='break-words'>{event.error}</p>}
+              {event.hint && event.alert !== 'recovered' && <p>Check: {event.hint}</p>}
+            </div>
+          )}
+          {(event.instance?.id || event.memoryMb) && (
+            <p className='mt-0.5 text-[11px] text-muted-foreground'>
+              {[
+                event.instance?.id && `instance ${event.instance.id}`,
+                event.instance?.commit && `commit ${event.instance.commit}`,
+                event.memoryMb && `${event.memoryMb} MB`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 };
 
 const SystemHealthCard: FC = () => {
   const { data, isLoading, isError } = usePlatformHealth();
-  // Hash map from component key to its display name for the incident list.
-  const names = new Map(data?.components.map((c) => [c.key, c.name]) ?? []);
+  // Hash map from component key to its display name for the incident list and log.
+  const names = useMemo(
+    () => new Map<string, string>(data?.components.map((c) => [c.key, c.name]) ?? []),
+    [data]
+  );
 
   return (
     <Card>
@@ -296,6 +420,14 @@ const SystemHealthCard: FC = () => {
                   ))}
                 </ul>
               )}
+            </div>
+            <div>
+              <h3 className='text-sm font-medium mb-1'>Live health log</h3>
+              <p className='text-xs text-muted-foreground mb-2'>
+                Starts, stops, alerts and recoveries, with the error and what to check. Admins with
+                the Receive Health Alerts permission are also alerted here and by email.
+              </p>
+              <HealthLog names={names} />
             </div>
           </>
         )}

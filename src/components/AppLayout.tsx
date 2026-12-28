@@ -4,9 +4,11 @@ import AppHeader from '@/components/AppHeader';
 import { useAuth } from '@/contexts/AuthContext';
 import ModernSpinner from '@/components/ModernSpinner';
 import TwoFactorBanner from '@/components/security/TwoFactorBanner';
+import { useHealthAlerts } from '@/hooks/useHealthAlerts';
 
 const AppLayout = () => {
   const { isAuthenticated, mustChangePassword, isLoading } = useAuth();
+  useHealthAlerts();
 
   if (isLoading) {
     return (

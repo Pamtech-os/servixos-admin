@@ -2,6 +2,7 @@ import { apiClient } from '@/lib/api-client';
 import type {
   MetricsRange,
   PlatformFeatures,
+  HealthEvent,
   PlatformHealth,
   PlatformSummary,
   PlatformTraffic,
@@ -13,6 +14,8 @@ export const platformAnalyticsService = {
   summary: () => apiClient.get<PlatformSummary>(`${BASE}/summary`),
 
   health: () => apiClient.get<PlatformHealth>(`${BASE}/health`),
+
+  healthEvents: () => apiClient.get<HealthEvent[]>(`${BASE}/health/events`),
 
   traffic: (range: MetricsRange) =>
     apiClient.get<PlatformTraffic>(`${BASE}/traffic?range=${range}`),
