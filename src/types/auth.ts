@@ -9,6 +9,14 @@ export interface Admin {
   permissions?: string[];
 }
 
+/** The signed-in admin's own account page (GET /auth/me). */
+export interface AdminAccount extends Admin {
+  role: { id: string; name: string } | null;
+  permissions: string[];
+  lastLoginAt: string | null;
+  createdAt: string | null;
+}
+
 export interface LoginSuccessData {
   accessToken: string;
   refreshToken: string;

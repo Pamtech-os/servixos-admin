@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api-client';
 import type {
+  AdminAccount,
   LoginResult,
   LoginSuccessData,
   RecoveryCodesResult,
@@ -23,6 +24,13 @@ export const authService = {
       currentPassword,
       newPassword,
     }),
+
+  /** The signed-in admin's own profile. */
+  getProfile: () => apiClient.get<AdminAccount>('/auth/me'),
+
+  /** Only the name can change; the email is the sign-in identity. */
+  updateProfile: (input: { firstName: string; lastName: string }) =>
+    apiClient.patch<AdminAccount>('/auth/me', input),
 
   logout: () =>
     apiClient.post<void>('/auth/logout', {}),
