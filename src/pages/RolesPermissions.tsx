@@ -47,13 +47,11 @@ import { ConfirmDialog } from '@/components/shared';
 import type { ApiRole, TeamMember } from '@/types/roles';
 import { ALL_PERMISSIONS } from '@/types/roles';
 
-const ROLE_COLORS = [
-  'hsl(217, 91%, 60%)',
-  'hsl(270, 70%, 60%)',
-  'hsl(174, 72%, 50%)',
-  'hsl(40, 90%, 55%)',
-  'hsl(0, 70%, 60%)',
-];
+// Hue, saturation, lightness. Tints use the slash alpha syntax every browser reads;
+// appending hex alpha to an hsl() string is invalid CSS, which Safari painted as a solid fill.
+const ROLE_HSL = ['217 91% 60%', '270 70% 60%', '174 72% 50%', '40 90% 55%', '0 70% 60%'];
+const ROLE_COLORS = ROLE_HSL.map((c) => `hsl(${c})`);
+const roleTint = (index: number, alpha: number) => `hsl(${ROLE_HSL[index % ROLE_HSL.length]} / ${alpha})`;
 
 function initials(m: TeamMember): string {
   return `${m.firstName[0] ?? ''}${m.lastName[0] ?? ''}`.toUpperCase();
@@ -153,8 +151,24 @@ const RolesPermissions: FC = () => {
     }
   };
 
+  const assignMember = members.find((m) => m.id === assignMemberId);
+  const roleUnchanged = !!assignRoleId && assignRoleId === assignMember?.roleId;
+
+  // The role select starts on the member's current role, so the admin sees what they are changing.
+  const openAssign = (m: TeamMember) => {
+    setAssignMemberId(m.id);
+    setAssignRoleId(m.roleId ?? '');
+    setAssignOpen(true);
+  };
+
+  const pickAssignMember = (memberId: string) => {
+    setAssignMemberId(memberId);
+    setAssignRoleId(members.find((m) => m.id === memberId)?.roleId ?? '');
+  };
+
   const handleAssign = async () => {
     if (!assignMemberId || !assignRoleId) { toast.error('Select a member and role'); return; }
+    if (roleUnchanged) { setAssignOpen(false); return; }
     try {
       const res = await assignRole.mutateAsync({ adminId: assignMemberId, roleId: assignRoleId });
       toast.success(`Role "${res.roleName}" assigned`);
@@ -325,7 +339,7 @@ const RolesPermissions: FC = () => {
                     </TableRow>
                   ) : (
                     members.map((m) => {
-                      const memberRoleColor = roleColor_by_name(m.roleName, roles);
+                      const roleIndex = roles.findIndex((r) => r.id === m.roleId || r.name === m.roleName);
                       return (
                         <TableRow key={m.id}>
                           <TableCell>
@@ -340,16 +354,24 @@ const RolesPermissions: FC = () => {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge
-                              variant='outline'
-                              style={{
-                                backgroundColor: memberRoleColor ? `${memberRoleColor}22` : undefined,
-                                color: memberRoleColor,
-                                borderColor: memberRoleColor ? `${memberRoleColor}44` : undefined,
-                              }}
-                            >
-                              {m.roleName}
-                            </Badge>
+                            {m.roleName ? (
+                              <Badge
+                                variant='outline'
+                                style={
+                                  roleIndex === -1
+                                    ? undefined
+                                    : {
+                                        backgroundColor: roleTint(roleIndex, 0.13),
+                                        color: ROLE_COLORS[roleIndex % ROLE_COLORS.length],
+                                        borderColor: roleTint(roleIndex, 0.27),
+                                      }
+                                }
+                              >
+                                {m.roleName}
+                              </Badge>
+                            ) : (
+                              <span className='text-xs text-muted-foreground'>No role</span>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Badge variant='outline' className={m.isActive ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' : 'bg-muted text-muted-foreground'}>
@@ -372,7 +394,7 @@ const RolesPermissions: FC = () => {
                               <Button
                                 variant='ghost'
                                 size='sm'
-                                onClick={() => { setAssignOpen(true); setAssignMemberId(m.id); setAssignRoleId(''); }}
+                                onClick={() => openAssign(m)}
                                 className='text-xs'
                               >
                                 Change Role
@@ -520,7 +542,7 @@ const RolesPermissions: FC = () => {
           <div className='space-y-4'>
             <div>
               <Label>Team Member</Label>
-              <Select value={assignMemberId} onValueChange={setAssignMemberId}>
+              <Select value={assignMemberId} onValueChange={pickAssignMember}>
                 <SelectTrigger className='mt-1.5 w-full'>
                   <SelectValue placeholder='Select member...' />
                 </SelectTrigger>
@@ -541,15 +563,27 @@ const RolesPermissions: FC = () => {
                 </SelectTrigger>
                 <SelectContent>
                   {roles.map((r) => (
-                    <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>
+                    <SelectItem key={r.id} value={r.id}>
+                      {r.name}
+                      {r.id === assignMember?.roleId ? ' (current)' : ''}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {assignMember && (
+                <p className='mt-1.5 text-xs text-muted-foreground'>
+                  Current role:{' '}
+                  <span className='font-medium text-foreground'>{assignMember.roleName || 'None'}</span>
+                </p>
+              )}
             </div>
           </div>
           <DialogFooter>
             <Button variant='outline' onClick={() => setAssignOpen(false)}>Cancel</Button>
-            <Button onClick={() => void handleAssign()} disabled={assignRole.isPending}>
+            <Button
+              onClick={() => void handleAssign()}
+              disabled={assignRole.isPending || !assignRoleId || roleUnchanged}
+            >
               {assignRole.isPending && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}
               Assign
             </Button>
@@ -605,11 +639,5 @@ const RolesPermissions: FC = () => {
     </div>
   );
 };
-
-function roleColor_by_name(roleName: string, roles: ApiRole[]): string | undefined {
-  const idx = roles.findIndex((r) => r.name === roleName);
-  if (idx === -1) return undefined;
-  return ROLE_COLORS[idx % ROLE_COLORS.length];
-}
 
 export default RolesPermissions;

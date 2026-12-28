@@ -1,22 +1,23 @@
 import { useState, type FC, type FormEvent } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, KeyRound, Sparkles } from 'lucide-react';
+import { KeyRound, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiError } from '@/lib/api-client';
 import servixLogo from '@/assets/servix-logo.png';
 import ThemeToggle from '@/components/ThemeToggle';
 import ModernSpinner from '@/components/ModernSpinner';
+import PasswordInput from '@/components/password/PasswordInput';
+import PasswordRules from '@/components/password/PasswordRules';
+import SuggestPasswordButton from '@/components/password/SuggestPasswordButton';
+import { firstBrokenRule } from '@/lib/password-policy';
 
 const ChangePassword: FC = () => {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNext, setShowNext] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -28,13 +29,19 @@ const ChangePassword: FC = () => {
   const validate = () => {
     const errs: Record<string, string> = {};
     if (!current) errs.current = 'Current password is required';
+    const broken = firstBrokenRule(next);
     if (!next) errs.next = 'New password is required';
-    else if (next.length < 10) errs.next = 'Must be at least 10 characters';
-    else if (!/[A-Z]/.test(next)) errs.next = 'Must include an uppercase letter';
-    else if (!/\d/.test(next)) errs.next = 'Must include a number';
+    else if (broken) errs.next = `Needs ${broken.label.toLowerCase()}`;
+    else if (next === current) errs.next = 'Choose a password different from your current one';
     if (next !== confirm) errs.confirm = 'Passwords do not match';
     setErrors(errs);
     return Object.keys(errs).length === 0;
+  };
+
+  const applySuggestion = (password: string) => {
+    setNext(password);
+    setConfirm(password);
+    setErrors((errs) => ({ ...errs, next: '', confirm: '' }));
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -46,7 +53,9 @@ const ChangePassword: FC = () => {
       navigate('/dashboard', { replace: true });
     } catch (err) {
       const message = err instanceof ApiError ? err.message : 'Failed to change password.';
-      setErrors({ form: message });
+      if (err instanceof ApiError && /current password/i.test(message)) setErrors({ current: message });
+      else if (err instanceof ApiError && err.statusCode === 400) setErrors({ next: message });
+      else setErrors({ form: message });
     } finally {
       setLoading(false);
     }
@@ -109,59 +118,42 @@ const ChangePassword: FC = () => {
 
             <div className='space-y-2'>
               <Label htmlFor='current'>Current Password</Label>
-              <div className='relative'>
-                <Input
-                  id='current'
-                  type={showCurrent ? 'text' : 'password'}
-                  placeholder='••••••••'
-                  value={current}
-                  onChange={(e) => setCurrent(e.target.value)}
-                  className={errors.current ? 'border-destructive pr-10' : 'pr-10'}
-                  autoComplete='current-password'
-                />
-                <button
-                  type='button'
-                  onClick={() => setShowCurrent((v) => !v)}
-                  className='absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground'
-                >
-                  {showCurrent ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
+              <PasswordInput
+                id='current'
+                placeholder='••••••••'
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+                invalid={!!errors.current}
+                autoComplete='current-password'
+              />
               {errors.current && <p className='text-xs text-destructive'>{errors.current}</p>}
             </div>
 
             <div className='space-y-2'>
-              <Label htmlFor='next'>New Password</Label>
-              <div className='relative'>
-                <Input
-                  id='next'
-                  type={showNext ? 'text' : 'password'}
-                  placeholder='Min. 10 characters'
-                  value={next}
-                  onChange={(e) => setNext(e.target.value)}
-                  className={errors.next ? 'border-destructive pr-10' : 'pr-10'}
-                  autoComplete='new-password'
-                />
-                <button
-                  type='button'
-                  onClick={() => setShowNext((v) => !v)}
-                  className='absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground'
-                >
-                  {showNext ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
+              <div className='flex items-center justify-between gap-2'>
+                <Label htmlFor='next'>New Password</Label>
+                <SuggestPasswordButton onSuggest={applySuggestion} disabled={loading} />
               </div>
+              <PasswordInput
+                id='next'
+                placeholder='Min. 10 characters'
+                value={next}
+                onChange={(e) => setNext(e.target.value)}
+                invalid={!!errors.next}
+                autoComplete='new-password'
+              />
               {errors.next && <p className='text-xs text-destructive'>{errors.next}</p>}
+              <PasswordRules password={next} />
             </div>
 
             <div className='space-y-2'>
               <Label htmlFor='confirm'>Confirm New Password</Label>
-              <Input
+              <PasswordInput
                 id='confirm'
-                type='password'
                 placeholder='••••••••'
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-                className={errors.confirm ? 'border-destructive' : ''}
+                invalid={!!errors.confirm}
                 autoComplete='new-password'
               />
               {errors.confirm && <p className='text-xs text-destructive'>{errors.confirm}</p>}

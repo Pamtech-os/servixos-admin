@@ -23,6 +23,7 @@ import AiConsumption from '@/pages/AiConsumption';
 import RolesPermissions from '@/pages/RolesPermissions';
 import Support from '@/pages/Support';
 import Security from '@/pages/Security';
+import Profile from '@/pages/Profile';
 import PlatformSettings from '@/pages/PlatformSettings';
 import AppModules from '@/pages/AppModules';
 import NotFound from '@/pages/NotFound';
@@ -58,6 +59,7 @@ const App: FC = () => (
                 <Route path='/ai-consumption' element={<AiConsumption />} />
                 <Route path='/roles' element={<RolesPermissions />} />
                 <Route path='/support' element={<Support />} />
+                <Route path='/profile' element={<Profile />} />
                 <Route path='/security' element={<Security />} />
                 <Route path='/settings' element={<PlatformSettings />} />
                 <Route path='/app-modules' element={<AppModules />} />

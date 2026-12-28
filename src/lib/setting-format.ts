@@ -173,9 +173,15 @@ const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
-  hour: '2-digit',
+  hour: 'numeric',
   minute: '2-digit',
+  hour12: true,
 });
 
 /** "22 Dec 2026, 09:14" */
-export const formatChangeTime = (iso: string) => dateTimeFormat.format(new Date(iso));
+/** 12-hour time with AM/PM, e.g. "28 Dec 2026, 11:27 PM" (en-GB writes "pm", so it is upper-cased). */
+export const formatChangeTime = (iso: string) =>
+  dateTimeFormat
+    .formatToParts(new Date(iso))
+    .map((part) => (part.type === 'dayPeriod' ? part.value.toUpperCase() : part.value))
+    .join('');

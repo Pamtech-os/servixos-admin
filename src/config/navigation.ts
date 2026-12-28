@@ -83,6 +83,7 @@ export const navEntries: NavEntry[] = [
     items: [
       { label: 'Roles & Permissions', href: '/roles',   icon: Shield },
       { label: 'Support',             href: '/support', icon: LifeBuoy, badge: 'supportPending' },
+      { label: 'My Profile',          href: '/profile', icon: UserRound },
       { label: 'Security',            href: '/security', icon: ShieldCheck },
       { label: 'Platform Settings',   href: '/settings', icon: SlidersHorizontal, permission: ADMIN_PERMISSIONS.SETTINGS_VIEW },
       { label: 'App Modules',         href: '/app-modules', icon: ToggleRight, permission: ADMIN_PERMISSIONS.MODULES_VIEW },

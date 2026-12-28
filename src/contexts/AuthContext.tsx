@@ -27,6 +27,8 @@ interface AuthContextValue extends AuthState {
   loginWithOtp: (otpToken: string, otp: string) => Promise<void>;
   loginWithTwoFactor: (challengeToken: string, code: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
+  /** Puts a freshly saved profile into the session, so the header shows the new name. */
+  updateAdmin: (admin: Admin) => void;
   logout: () => Promise<void>;
 }
 
@@ -107,6 +109,11 @@ const AuthProvider: FC<PropsWithChildren> = ({ children }) => {
     setState((s) => ({ ...s, mustChangePassword: false }));
   }, []);
 
+  const updateAdmin = useCallback((admin: Admin) => {
+    storage.setAdmin(admin);
+    setState((s) => ({ ...s, admin }));
+  }, []);
+
   const logout = useCallback(async () => {
     try { await authService.logout(); } catch { /* best-effort */ }
     storage.clear();
@@ -116,8 +123,8 @@ const AuthProvider: FC<PropsWithChildren> = ({ children }) => {
   }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, loginWithCredentials, loginWithOtp, loginWithTwoFactor, changePassword, logout }),
-    [state, loginWithCredentials, loginWithOtp, loginWithTwoFactor, changePassword, logout],
+    () => ({ ...state, loginWithCredentials, loginWithOtp, loginWithTwoFactor, changePassword, updateAdmin, logout }),
+    [state, loginWithCredentials, loginWithOtp, loginWithTwoFactor, changePassword, updateAdmin, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
