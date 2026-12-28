@@ -42,6 +42,8 @@ export const ALL_PERMISSIONS: PermissionDef[] = [
   { key: 'settings.view', label: 'View Platform Settings' },
   { key: 'settings.manage', label: 'Manage Platform Settings' },
   { key: 'health.alerts', label: 'Receive Health Alerts' },
+  { key: 'modules.view', label: 'View App Modules' },
+  { key: 'modules.manage', label: 'Manage App Modules' },
 ];
 
 export const ADMIN_PERMISSIONS = {
@@ -50,4 +52,6 @@ export const ADMIN_PERMISSIONS = {
   SETTINGS_VIEW: 'settings.view',
   SETTINGS_MANAGE: 'settings.manage',
   HEALTH_ALERTS: 'health.alerts',
+  MODULES_VIEW: 'modules.view',
+  MODULES_MANAGE: 'modules.manage',
 } as const;
