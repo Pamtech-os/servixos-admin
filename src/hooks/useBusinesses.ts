@@ -21,8 +21,18 @@ export const useBusiness = (id: string | null) =>
 export const useToggleSuspendBusiness = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, action }: { id: string; action: 'suspend' | 'reactivate' }) =>
-      businessesService[action](id),
+    mutationFn: ({
+      id,
+      action,
+      reason,
+    }: {
+      id: string;
+      action: 'suspend' | 'reactivate';
+      reason?: string;
+    }) =>
+      action === 'suspend'
+        ? businessesService.suspend(id, reason ?? '')
+        : businessesService.reactivate(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['businesses'] }),
   });
 };
@@ -30,7 +40,8 @@ export const useToggleSuspendBusiness = () => {
 export const useBulkToggleSuspendBusinesses = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (businessIds: string[]) => businessesService.bulkToggleSuspend(businessIds),
+    mutationFn: ({ businessIds, reason }: { businessIds: string[]; reason?: string }) =>
+      businessesService.bulkToggleSuspend(businessIds, reason),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['businesses'] }),
   });
 };

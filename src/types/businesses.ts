@@ -14,6 +14,9 @@ export interface ApiBusiness {
   name: string;
   subdomain: string;
   isSuspended?: boolean;
+  suspendedAt?: string;
+  /** The admin's reason; never shown to the business. */
+  suspensionReason?: string;
   subscription: BusinessSubscription;
   categoryName?: string;
   description?: string;

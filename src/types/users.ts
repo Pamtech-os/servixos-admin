@@ -16,6 +16,8 @@ export interface ApiUser {
   businessName: string;
   createdAt: string;
   lastLoginAt?: string;
+  /** Set while an admin has suspended this account; admins only. */
+  suspension?: { reason: string; suspendedAt: string; suspendedBy?: string };
 }
 
 export interface UserStats {
