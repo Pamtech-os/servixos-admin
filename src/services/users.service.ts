@@ -34,11 +34,15 @@ export const usersService = {
     return normalize(u);
   },
 
-  toggleSuspend: (id: string) =>
-    apiClient.patch<{ suspended: boolean }>(`/users/${id}/toggle-suspend`, {}),
+  /** `reason` is required to suspend; admins see it, the user never does. */
+  toggleSuspend: (id: string, reason?: string) =>
+    apiClient.patch<{ suspended: boolean }>(`/users/${id}/toggle-suspend`, {
+      ...(reason && { reason }),
+    }),
 
-  bulkToggleSuspend: (userIds: string[], suspend?: boolean) =>
+  bulkToggleSuspend: (userIds: string[], suspend?: boolean, reason?: string) =>
     apiClient.patch<{ modifiedCount: number }>('/users/bulk/toggle-suspend', {
+      ...(reason && { reason }),
       userIds,
       ...(suspend !== undefined && { suspend }),
     }),

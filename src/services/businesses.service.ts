@@ -35,14 +35,16 @@ export const businessesService = {
     return normalize(b);
   },
 
-  suspend: (id: string) => apiClient.patch<void>(`/businesses/${id}/suspend`, {}),
+  /** `reason` is required; admins see it, the business never does. */
+  suspend: (id: string, reason: string) =>
+    apiClient.patch<void>(`/businesses/${id}/suspend`, { reason }),
 
   reactivate: (id: string) => apiClient.patch<void>(`/businesses/${id}/reactivate`, {}),
 
-  bulkToggleSuspend: (businessIds: string[]) =>
+  bulkToggleSuspend: (businessIds: string[], reason?: string) =>
     apiClient.patch<{ modifiedCount: number; suspended: boolean }>(
       '/businesses/bulk/toggle-suspend',
-      { businessIds },
+      { businessIds, ...(reason && { reason }) },
     ),
 
   sendEmailBulk: (businessIds: string[], subject: string, message: string) =>

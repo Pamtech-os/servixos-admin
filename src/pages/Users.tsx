@@ -18,6 +18,11 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { formatRelativeTime } from '@/lib/format';
 import { ApiError } from '@/lib/api-client';
+import {
+  SUSPENSION_REASON_HINT,
+  SUSPENSION_REASON_MAX,
+  SUSPENSION_REASON_MIN,
+} from '@/lib/suspension';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useSelection } from '@/hooks/useSelection';
 import {
@@ -26,7 +31,7 @@ import {
 } from '@/hooks/useUsers';
 import {
   PageHeader, StatsGrid, DataTablePagination, SearchFilterBar,
-  ConfirmDialog, EmailDialog, EmptyState, BulkActions,
+  ConfirmDialog, EmailDialog, EmptyState, BulkActions, SuspensionNote,
 } from '@/components/shared';
 import type { ApiUser, UserStatusFilter, UserRoleFilter } from '@/types/users';
 import { deriveUserStatus } from '@/types/users';
@@ -70,6 +75,7 @@ const Users: FC = () => {
   const [confirmIds, setConfirmIds] = useState<string[]>([]);
   const [confirmAction, setConfirmAction] = useState<'suspend' | 'reactivate'>('suspend');
   const [confirmLoading, setConfirmLoading] = useState(false);
+  const [suspendReason, setSuspendReason] = useState('');
 
   const [reset2faUser, setReset2faUser] = useState<ApiUser | null>(null);
 
@@ -103,6 +109,7 @@ const Users: FC = () => {
     const targets = currentUsers.filter((u) => ids.includes(u.id));
     const allSuspended = targets.every((u) => !u.isActive);
     setConfirmAction(allSuspended ? 'reactivate' : 'suspend');
+    setSuspendReason('');
     setConfirmIds(ids);
     setConfirmOpen(true);
   };
@@ -110,10 +117,15 @@ const Users: FC = () => {
   const executeStatusChange = async () => {
     setConfirmLoading(true);
     try {
+      const reason = confirmAction === 'suspend' ? suspendReason.trim() : undefined;
       if (confirmIds.length === 1) {
-        await toggleSuspend.mutateAsync(confirmIds[0]);
+        await toggleSuspend.mutateAsync({ id: confirmIds[0], reason });
       } else {
-        await bulkToggleSuspend.mutateAsync({ userIds: confirmIds });
+        await bulkToggleSuspend.mutateAsync({
+          userIds: confirmIds,
+          suspend: confirmAction === 'suspend',
+          reason,
+        });
       }
       clear();
       setConfirmOpen(false);
@@ -389,6 +401,12 @@ const Users: FC = () => {
                       <p className='text-sm font-medium'>{formatRelativeTime(new Date(detailUser.lastLoginAt))}</p>
                     </div>
                   )}
+                  {detailUser.suspension && (
+                    <SuspensionNote
+                      reason={detailUser.suspension.reason}
+                      suspendedAt={detailUser.suspension.suspendedAt}
+                    />
+                  )}
                 </div>
               </div>
             );
@@ -437,6 +455,19 @@ const Users: FC = () => {
         confirmLabel={confirmAction === 'suspend' ? 'Suspend' : 'Reactivate'}
         variant={confirmAction === 'suspend' ? 'destructive' : 'default'}
         onConfirm={() => void executeStatusChange()}
+        reason={
+          confirmAction === 'suspend'
+            ? {
+                label: 'Reason for suspension',
+                placeholder: 'What happened, and what would lift the suspension?',
+                hint: SUSPENSION_REASON_HINT,
+                value: suspendReason,
+                onChange: setSuspendReason,
+                minLength: SUSPENSION_REASON_MIN,
+                maxLength: SUSPENSION_REASON_MAX,
+              }
+            : undefined
+        }
         loading={confirmLoading}
       />
 

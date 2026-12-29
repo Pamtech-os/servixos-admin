@@ -13,7 +13,8 @@ export const useUsers = (params: UsersQueryParams) =>
 export const useToggleSuspendUser = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => usersService.toggleSuspend(id),
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
+      usersService.toggleSuspend(id, reason),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });
 };
@@ -21,8 +22,15 @@ export const useToggleSuspendUser = () => {
 export const useBulkToggleSuspendUsers = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ userIds, suspend }: { userIds: string[]; suspend?: boolean }) =>
-      usersService.bulkToggleSuspend(userIds, suspend),
+    mutationFn: ({
+      userIds,
+      suspend,
+      reason,
+    }: {
+      userIds: string[];
+      suspend?: boolean;
+      reason?: string;
+    }) => usersService.bulkToggleSuspend(userIds, suspend, reason),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });
 };

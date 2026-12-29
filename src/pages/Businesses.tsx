@@ -18,6 +18,11 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api-client';
+import {
+  SUSPENSION_REASON_HINT,
+  SUSPENSION_REASON_MAX,
+  SUSPENSION_REASON_MIN,
+} from '@/lib/suspension';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useSelection } from '@/hooks/useSelection';
 import {
@@ -26,7 +31,7 @@ import {
 } from '@/hooks/useBusinesses';
 import {
   PageHeader, DataTablePagination, SearchFilterBar,
-  ConfirmDialog, EmailDialog, EmptyState, BulkActions,
+  ConfirmDialog, EmailDialog, EmptyState, BulkActions, SuspensionNote,
 } from '@/components/shared';
 import type { ApiBusiness, BusinessStatusFilter } from '@/types/businesses';
 
@@ -72,6 +77,7 @@ const Businesses: FC = () => {
   const [confirmIds, setConfirmIds] = useState<string[]>([]);
   const [confirmAction, setConfirmAction] = useState<'suspend' | 'reactivate'>('suspend');
   const [confirmLoading, setConfirmLoading] = useState(false);
+  const [suspendReason, setSuspendReason] = useState('');
 
   const [emailOpen, setEmailOpen] = useState(false);
   const [emailTargets, setEmailTargets] = useState<{ id: string; name: string }[]>([]);
@@ -99,6 +105,7 @@ const Businesses: FC = () => {
     const targets = currentList.filter((b) => ids.includes(b.id));
     const allSuspended = targets.every((b) => b.isSuspended);
     setConfirmAction(allSuspended ? 'reactivate' : 'suspend');
+    setSuspendReason('');
     setConfirmIds(ids);
     setConfirmOpen(true);
   };
@@ -106,10 +113,11 @@ const Businesses: FC = () => {
   const executeStatusChange = async () => {
     setConfirmLoading(true);
     try {
+      const reason = confirmAction === 'suspend' ? suspendReason.trim() : undefined;
       if (confirmIds.length === 1) {
-        await toggleSuspend.mutateAsync({ id: confirmIds[0], action: confirmAction });
+        await toggleSuspend.mutateAsync({ id: confirmIds[0], action: confirmAction, reason });
       } else {
-        await bulkToggle.mutateAsync(confirmIds);
+        await bulkToggle.mutateAsync({ businessIds: confirmIds, reason });
       }
       clear();
       setConfirmOpen(false);
@@ -345,6 +353,12 @@ const Businesses: FC = () => {
                       {STATUS_CONFIG[status].label}
                     </Badge>
                   </div>
+                  {detailBiz.isSuspended && (
+                    <SuspensionNote
+                      reason={detailBiz.suspensionReason}
+                      suspendedAt={detailBiz.suspendedAt}
+                    />
+                  )}
                 </div>
               </div>
             );
@@ -379,6 +393,19 @@ const Businesses: FC = () => {
         confirmLabel={confirmAction === 'suspend' ? 'Suspend' : 'Reactivate'}
         variant={confirmAction === 'suspend' ? 'destructive' : 'default'}
         onConfirm={() => void executeStatusChange()}
+        reason={
+          confirmAction === 'suspend'
+            ? {
+                label: 'Reason for suspension',
+                placeholder: 'What happened, and what would lift the suspension?',
+                hint: SUSPENSION_REASON_HINT,
+                value: suspendReason,
+                onChange: setSuspendReason,
+                minLength: SUSPENSION_REASON_MIN,
+                maxLength: SUSPENSION_REASON_MAX,
+              }
+            : undefined
+        }
         loading={confirmLoading}
       />
 
