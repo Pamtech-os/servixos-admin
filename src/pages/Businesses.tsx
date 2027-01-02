@@ -101,12 +101,13 @@ const Businesses: FC = () => {
 
   const resetFilters = () => { setPage(1); clear(); };
 
-  const openConfirmDialog = (ids: string[], currentList: ApiBusiness[]) => {
-    const targets = currentList.filter((b) => ids.includes(b.id));
+  /** Takes the businesses themselves, so one opened from a link (?view=) still resolves. */
+  const openConfirmDialog = (targets: ApiBusiness[]) => {
+    if (targets.length === 0) return;
     const allSuspended = targets.every((b) => b.isSuspended);
     setConfirmAction(allSuspended ? 'reactivate' : 'suspend');
     setSuspendReason('');
-    setConfirmIds(ids);
+    setConfirmIds(targets.map((b) => b.id));
     setConfirmOpen(true);
   };
 
@@ -172,7 +173,7 @@ const Businesses: FC = () => {
         <Button
           size='sm'
           variant='outline'
-          onClick={() => openConfirmDialog(Array.from(selected), businesses)}
+          onClick={() => openConfirmDialog(businesses.filter((b) => selected.has(b.id)))}
           className='gap-1'
         >
           <Ban className='h-3.5 w-3.5' /> Toggle Suspend
@@ -264,7 +265,7 @@ const Businesses: FC = () => {
                               </Button>
                               <Button
                                 variant='ghost' size='icon' className='h-8 w-8'
-                                onClick={() => openConfirmDialog([biz.id], businesses)}
+                                onClick={() => openConfirmDialog([biz])}
                                 title={biz.isSuspended ? 'Reactivate' : 'Suspend'}
                               >
                                 {biz.isSuspended
@@ -370,7 +371,7 @@ const Businesses: FC = () => {
             <Button
               variant={detailBiz?.isSuspended ? 'default' : 'destructive'}
               size='sm'
-              onClick={() => detailBiz && openConfirmDialog([detailBiz.id], businesses)}
+              onClick={() => detailBiz && openConfirmDialog([detailBiz])}
               className='gap-1'
             >
               {detailBiz?.isSuspended

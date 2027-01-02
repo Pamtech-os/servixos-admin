@@ -12,6 +12,7 @@ export interface TicketStats {
 }
 
 export interface TicketReply {
+  id: string;
   content: string;
   authorId: string;
   authorName: string;
@@ -35,8 +36,19 @@ export interface Ticket {
   businessName: string;
   assigneeId: string | null;
   assigneeName: string | null;
+  /** The latest page of the conversation, oldest first (only on the single-ticket read). */
   replies?: TicketReply[];
+  hasMoreReplies?: boolean;
+  messageCount?: number;
+  lastMessageAt?: string;
+  /** Who wrote last: 'user' means the business is waiting on support. */
+  lastMessageBy?: 'admin' | 'user';
   createdAt: string;
+}
+
+export interface TicketRepliesPage {
+  items: TicketReply[];
+  hasMore: boolean;
 }
 
 export interface SupportPage {

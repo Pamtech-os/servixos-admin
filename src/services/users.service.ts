@@ -34,9 +34,13 @@ export const usersService = {
     return normalize(u);
   },
 
-  /** `reason` is required to suspend; admins see it, the user never does. */
-  toggleSuspend: (id: string, reason?: string) =>
+  /**
+   * `suspend` is the action the admin confirmed, so the server never flips the
+   * other way. `reason` is required to suspend; admins see it, the user never does.
+   */
+  toggleSuspend: (id: string, suspend: boolean, reason?: string) =>
     apiClient.patch<{ suspended: boolean }>(`/users/${id}/toggle-suspend`, {
+      suspend,
       ...(reason && { reason }),
     }),
 
