@@ -1,5 +1,12 @@
 import { apiClient } from '@/lib/api-client';
-import type { SupportPage, Ticket, SupportQueryParams, SupportAdmin } from '@/types/support';
+import type {
+  SupportPage,
+  Ticket,
+  SupportQueryParams,
+  SupportAdmin,
+  TicketReply,
+  TicketRepliesPage,
+} from '@/types/support';
 
 type RawPage = Omit<SupportPage, 'tickets'> & { tickets: (Ticket & { _id: string })[] };
 
@@ -32,8 +39,14 @@ export const supportService = {
   assign: (id: string, adminId: string | null) =>
     apiClient.patch<Ticket>(`/support/${id}/assign`, { adminId }),
 
+  /** Messages older than `before` (a message id), oldest first. */
+  replies: (id: string, before: string) =>
+    apiClient.get<TicketRepliesPage>(
+      `/support/${id}/replies?before=${encodeURIComponent(before)}`
+    ),
+
   reply: (id: string, content: string) =>
-    apiClient.post<Ticket>(`/support/${id}/reply`, { content }),
+    apiClient.post<{ ticket: Ticket; reply: TicketReply }>(`/support/${id}/reply`, { content }),
 
   resolve: (id: string) => apiClient.patch<Ticket>(`/support/${id}/resolve`, {}),
 

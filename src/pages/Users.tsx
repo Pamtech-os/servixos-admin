@@ -105,12 +105,13 @@ const Users: FC = () => {
 
   const resetFilters = () => { setPage(1); clear(); };
 
-  const openConfirmDialog = (ids: string[], currentUsers: ApiUser[]) => {
-    const targets = currentUsers.filter((u) => ids.includes(u.id));
+  /** Takes the users themselves, so a user opened outside this page's list still resolves. */
+  const openConfirmDialog = (targets: ApiUser[]) => {
+    if (targets.length === 0) return;
     const allSuspended = targets.every((u) => !u.isActive);
     setConfirmAction(allSuspended ? 'reactivate' : 'suspend');
     setSuspendReason('');
-    setConfirmIds(ids);
+    setConfirmIds(targets.map((u) => u.id));
     setConfirmOpen(true);
   };
 
@@ -119,7 +120,11 @@ const Users: FC = () => {
     try {
       const reason = confirmAction === 'suspend' ? suspendReason.trim() : undefined;
       if (confirmIds.length === 1) {
-        await toggleSuspend.mutateAsync({ id: confirmIds[0], reason });
+        await toggleSuspend.mutateAsync({
+          id: confirmIds[0],
+          suspend: confirmAction === 'suspend',
+          reason,
+        });
       } else {
         await bulkToggleSuspend.mutateAsync({
           userIds: confirmIds,
@@ -228,7 +233,7 @@ const Users: FC = () => {
         <Button
           size='sm'
           variant='outline'
-          onClick={() => openConfirmDialog(Array.from(selected), users)}
+          onClick={() => openConfirmDialog(users.filter((u) => selected.has(u.id)))}
           className='gap-1'
         >
           <Ban className='h-3.5 w-3.5' /> Toggle Suspend
@@ -320,7 +325,7 @@ const Users: FC = () => {
                               </Button>
                               <Button
                                 variant='ghost' size='icon' className='h-8 w-8'
-                                onClick={() => openConfirmDialog([user.id], users)}
+                                onClick={() => openConfirmDialog([user])}
                                 title={user.isActive ? 'Suspend' : 'Reactivate'}
                               >
                                 {user.isActive
@@ -434,7 +439,7 @@ const Users: FC = () => {
             <Button
               variant={detailUser?.isActive ? 'destructive' : 'default'}
               size='sm'
-              onClick={() => detailUser && openConfirmDialog([detailUser.id], users)}
+              onClick={() => detailUser && openConfirmDialog([detailUser])}
               className='gap-1'
             >
               {detailUser?.isActive

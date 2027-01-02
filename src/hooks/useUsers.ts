@@ -13,8 +13,8 @@ export const useUsers = (params: UsersQueryParams) =>
 export const useToggleSuspendUser = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
-      usersService.toggleSuspend(id, reason),
+    mutationFn: ({ id, suspend, reason }: { id: string; suspend: boolean; reason?: string }) =>
+      usersService.toggleSuspend(id, suspend, reason),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });
 };

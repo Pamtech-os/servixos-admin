@@ -50,7 +50,8 @@ import {
 } from '@/hooks/useSupport';
 import { useDebounce } from '@/hooks/useDebounce';
 import { formatRelativeTime } from '@/lib/format';
-import type { SupportStatusFilter, Ticket } from '@/types/support';
+import type { SupportStatusFilter, Ticket, TicketReply } from '@/types/support';
+import { supportService } from '@/services/support.service';
 
 const STATUS_FILTERS: { value: SupportStatusFilter; label: string }[] = [
   { value: 'all',         label: 'All Status' },
@@ -89,6 +90,9 @@ const Support: FC = () => {
   // Reply
   const [replyText, setReplyText] = useState('');
   const repliesEndRef = useRef<HTMLDivElement>(null);
+  // Older pages of the open ticket's conversation, fetched on demand.
+  const [earlier, setEarlier] = useState<{ ticketId: string; items: TicketReply[]; hasMore: boolean } | null>(null);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
 
   const debouncedSearch = useDebounce(search, 350);
 
@@ -104,11 +108,32 @@ const Support: FC = () => {
   const closeTicket = useCloseTicket();
 
 
+  const latestReplyId = ticket?.replies?.at(-1)?.id;
   useEffect(() => {
-    if (ticket?.replies?.length) {
-      repliesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (latestReplyId) repliesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [latestReplyId]);
+
+  const olderReplies = earlier && earlier.ticketId === ticket?.id ? earlier : null;
+  const conversation = [...(olderReplies?.items ?? []), ...(ticket?.replies ?? [])];
+  const hasEarlier = olderReplies ? olderReplies.hasMore : !!ticket?.hasMoreReplies;
+
+  const loadEarlier = async () => {
+    const oldest = conversation[0];
+    if (!ticket || !oldest) return;
+    setLoadingEarlier(true);
+    try {
+      const page = await supportService.replies(ticket.id, oldest.id);
+      setEarlier({
+        ticketId: ticket.id,
+        items: [...page.items, ...(olderReplies?.items ?? [])],
+        hasMore: page.hasMore,
+      });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not load earlier messages');
+    } finally {
+      setLoadingEarlier(false);
     }
-  }, [ticket?.replies?.length]);
+  };
 
   const tickets = data?.tickets ?? [];
   const meta = data?.meta;
@@ -271,6 +296,11 @@ const Support: FC = () => {
                         </TableCell>
                         <TableCell>
                           <Badge variant='outline' className={st.className}>{st.label}</Badge>
+                          {t.lastMessageBy === 'user' && t.status !== 'closed' && (
+                            <span className='ml-1 inline-flex items-center gap-1 text-xs font-medium text-amber-600'>
+                              <MessageSquare className='h-3 w-3' /> Awaiting reply
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell className='text-sm text-muted-foreground'>
                           {t.assigneeName ?? <span className='italic text-xs'>Unassigned</span>}
@@ -362,14 +392,26 @@ const Support: FC = () => {
                 {/* Replies */}
                 <div className='space-y-2'>
                   <p className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>
-                    Replies ({ticket.replies?.length ?? 0})
+                    Conversation ({ticket.messageCount ?? conversation.length})
                   </p>
-                  {(ticket.replies ?? []).length === 0 ? (
+                  {hasEarlier && (
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      className='w-full text-xs'
+                      onClick={() => void loadEarlier()}
+                      disabled={loadingEarlier}
+                    >
+                      {loadingEarlier && <Loader2 className='h-3.5 w-3.5 animate-spin' />}
+                      Load earlier messages
+                    </Button>
+                  )}
+                  {conversation.length === 0 ? (
                     <p className='text-sm text-muted-foreground py-2'>No replies yet.</p>
                   ) : (
-                    (ticket.replies ?? []).map((reply, i) => (
+                    conversation.map((reply) => (
                       <div
-                        key={i}
+                        key={reply.id}
                         className={`rounded-lg p-3 text-sm ${
                           reply.authorType === 'admin'
                             ? 'bg-primary/5 border border-primary/20'
